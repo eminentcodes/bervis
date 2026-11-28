@@ -1,0 +1,53 @@
+:root { --motion-ease: cubic-bezier(.2,.75,.22,1); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise-in { from { opacity: .35; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  @keyframes handoff-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes paper-in { from { opacity: .5; transform: translateY(7px) rotate(-2deg); } to { opacity: 1; transform: none; } }
+  @keyframes dialog-in { from { opacity: .4; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+  @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+
+  .hero-copy p, .hero-copy .solid-link { animation: rise-in 520ms var(--motion-ease) backwards; }
+  .hero-copy p { animation-delay: 70ms; }
+  .hero-copy .solid-link { animation-delay: 120ms; }
+  .payment-diagram li:not(:last-child)::before { animation: handoff-in 480ms var(--motion-ease) 120ms backwards; }
+  .payment-diagram li:nth-child(2)::before { animation-delay: 350ms; }
+  .landing-main [data-entered] { animation: rise-in 460ms var(--motion-ease); }
+  .proof-pair article + article[data-entered] { animation-delay: 60ms; animation-fill-mode: backwards; }
+  .role-description, .faq-list details[open] p, .doc-intro h1, .work-heading h1, .invoice-page-title, .evidence { animation: rise-in 240ms var(--motion-ease); }
+  .role-sheet { animation: paper-in 300ms var(--motion-ease); }
+  .dialog[open] { animation: dialog-in 180ms var(--motion-ease); }
+  .dialog[open]::backdrop { animation: backdrop-in 160ms ease-out; }
+  :is(.button,.icon-button,.menu-toggle,.solid-link,.outline-link,.role-picker button,.list-tabs button,.rail-item) { transition: transform 120ms var(--motion-ease), background-color 150ms, border-color 150ms; }
+  :is(.button,.icon-button,.menu-toggle,.solid-link,.outline-link,.role-picker button,.list-tabs button,.rail-item):not(:disabled):not([aria-disabled=true]):active { transform: translateY(1px) scale(.98); }
+  .under-link svg, .solid-link svg, .outline-link svg, .faq-list summary svg { transition: transform 180ms var(--motion-ease); }
+  @media (hover: hover) {
+    .solid-link:hover svg { transform: translateX(3px); }
+    :is(.under-link,.outline-link):hover svg { transform: translate(2px,-2px); }
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  @keyframes letter-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes caret-pass { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes section-in { from { opacity: .32; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+  .type-letter { position: relative; animation: letter-in 1ms steps(1, end) calc(var(--letter) * 54ms + 55ms) backwards; }
+  .type-letter::after { content: ''; position: absolute; inset-inline-end: -.05em; top: .17em; height: .84em; width: .034em; background: #9d4c27; opacity: 0; animation: caret-pass 54ms steps(1, end) calc(var(--letter) * 54ms + 56ms); }
+  .type-title > span:last-child .type-letter:last-child::after { animation-duration: 360ms; }
+  .landing-main [data-entered] { animation: section-in 600ms var(--motion-ease); }
+  .hero .payment-diagram svg { transform: translateY(calc(var(--scroll, 0) * -12px)); }
+  .handoff-section .paper-stack { transform: translateY(calc((.52 - var(--scroll, .52)) * 44px)) rotate(calc((.52 - var(--scroll, .52)) * -13deg)); }
+  .receipt-explainer .proof-pair { overflow: clip; }
+  .proof-pair article { translate: clamp(-40px, calc((var(--scroll, 1) - .65) * 72px), 0px) 0; }
+  .proof-pair article + article { translate: clamp(0px, calc((.65 - var(--scroll, 1)) * 72px), 40px) 0; }
+  .signing-plate { --phase: clamp(0, var(--scroll, 1), 1); }
+  .signature-cool { transform: translateX(calc((var(--phase) - 1) * 94px)) rotate(calc((var(--phase) - 1) * 94deg)); }
+  .signature-warm { transform: translateX(calc((1 - var(--phase)) * 94px)) rotate(calc((1 - var(--phase)) * 94deg)); }
+  .signature-track i { transform: scaleX(var(--phase)); }
+  @media (min-width: 761px) and (min-height: 530px) {
+    .signing-plate { position: sticky; top: max(14vh, calc(var(--masthead) + 12px)); }
+    .signing-steps li { min-height: clamp(155px, 30vh, 270px); }
+    .faq-heading { position: sticky; top: calc(var(--masthead) + 20px); }
+  }
+  @media (max-width: 760px) { .signing-plate { --phase: clamp(0, calc(var(--scroll, 1) * 2.1), 1); } }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Bervis</title>
+  <style>
+    .invoice { fill: #26211e; }
+    .stub { fill: #d96232; }
+    @media (prefers-color-scheme: dark) {
+      .invoice { fill: #fff4e4; }
+      .stub { fill: #ffa477; }
+    }
+  </style>
+  <path class="invoice" fill-rule="evenodd" d="M8 27V11a5 5 0 0 1 5-5h38a5 5 0 0 1 5 5v4L26 41Zm8-13v5h16v-5Z"/>
+  <path class="stub" d="m8 35 18 14 30-26v30l-12 6-12-6-12 6-12-6Z"/>
+</svg>
