@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Check, FolderOpen, GitCompareArrows, Landmark, ScanLine } from 'lucide-react';
 
 const roles = [
-  { name: 'You', title: 'Send your client an invoice.', copy: 'Add a title, the amount and your payout address. Send the link without asking your client for their wallet address.', label: 'Payment request', marks: ['Amount in QOR', 'Your payout address', 'Invoice link'], icon: FolderOpen, guide: 'How to send an invoice', href: '/docs#invoice' },
+  { name: 'You', title: 'Send your client an invoice.', copy: 'Enter a title and amount. Approve the invoice in QoreX, then send the link. You don’t need your client’s wallet address.', label: 'Payment request', marks: ['Amount in QOR', 'Your payout address', 'Invoice link'], icon: FolderOpen, guide: 'How to send an invoice', href: '/docs#invoice' },
   { name: 'Client', title: 'Pay the invoice directly.', copy: 'Your client opens the link, checks the amount and recipient, then confirms the payment in QoreX. You can both verify the receipt.', label: 'Client payment', marks: ['Invoice revision', 'Transfer amount', 'Payment receipt'], icon: Landmark, guide: 'How to pay an invoice', href: '/docs#settle' },
 ];
 
@@ -18,8 +18,8 @@ export function HandoffSection() {
 
 const signingSteps = [
   ['Check the transfer', 'QoreX shows the payment before you sign. Check the amount and the address receiving it.'],
-  ['Sign once', 'One confirmation produces a classical signature and a post-quantum signature for the same payment. Both come from your wallet.'],
-  ['Check the receipt', 'Diana checks the signatures. The app matches the recorded transfer to your invoice before it shows Paid.'],
+  ['Sign in QoreX', 'Your wallet signs the native transfer with two keys: one classical and one post-quantum. Both signatures cover the same transaction.'],
+  ['Check the receipt', 'Open the receipt link to check who paid, which invoice they paid, and the signatures recorded on Diana.'],
 ];
 
 function SignatureArt() {
@@ -31,14 +31,14 @@ function SignatureArt() {
 
 export function SigningSection() {
   return <section className='protocol-band' id='signing'><div className='product-section signing-story'>
-    <header data-reveal><span className='topic'>Hybrid signing</span><h2>One payment.<br />Two signatures.</h2></header>
+    <header data-reveal><span className='topic'>Hybrid signing</span><h2>What authorizes<br />your wallet?</h2></header>
     <div className='signing-layout' data-scroll-scene='signing'>
-      <figure className='signing-plate'><figcaption>Inside a QoreX payment</figcaption><SignatureArt /><div className='signature-key'><span>secp256k1</span><span>ML-DSA-87</span></div><div className='signature-track' aria-hidden='true'><i /></div></figure>
+      <figure className='signing-plate'><figcaption>Two signatures on one transfer</figcaption><SignatureArt /><div className='signature-key'><span>secp256k1</span><span>ML-DSA-87</span></div><div className='signature-track' aria-hidden='true'><i /></div></figure>
       <ol className='signing-steps'>{signingSteps.map(([title, copy], index) => <li key={title} data-reveal><span aria-hidden='true'>0{index + 1}</span><div><h3>{title}</h3><p>{copy}</p></div></li>)}</ol>
     </div><Link className='under-link' href='/docs#receipts'>How to verify a receipt <ArrowUpRight size={16} /></Link>
   </div></section>;
 }
 
 export function ReceiptSection() {
-  return <section data-scroll-scene className='product-section receipt-explainer' id='receipts'><header data-reveal className='product-heading'><span className='topic'>Receipts</span><h2>What does your receipt prove?</h2><p>Anyone with the paid invoice link can check which wallet paid, how much it sent, and which invoice revision the payment was for.</p></header><div className='proof-pair'><article data-reveal><ScanLine size={24}/><h3>On Diana</h3><ul>{['Which wallet signed the payment','The amount and recipient match the invoice','The payment references this invoice revision'].map(item => <li key={item}><Check size={15}/>{item}</li>)}</ul></article><article data-reveal><GitCompareArrows size={24}/><h3>On your device</h3><ul>{['Compare an attached file with its fingerprint','See changes between revisions saved on this device','Send your client or supplier a copy of the receipt'].map(item => <li key={item}><ArrowRight size={15}/>{item}</li>)}</ul></article></div><Link className='under-link' href='/app?view=receipts'>Open receipts <ArrowUpRight size={16}/></Link></section>;
+  return <section data-scroll-scene className='product-section receipt-explainer' id='receipts'><header data-reveal className='product-heading'><span className='topic'>Receipts</span><h2>What does your receipt prove?</h2><p>Anyone with the payment receipt link can check which wallet paid, how much it sent, and which invoice revision the payment was for.</p></header><div className='proof-pair'><article data-reveal><ScanLine size={24}/><h3>On Diana</h3><ul>{['Which wallet signed the payment','The amount and recipient match the invoice','The payment references this invoice revision'].map(item => <li key={item}><Check size={15}/>{item}</li>)}</ul></article><article data-reveal><GitCompareArrows size={24}/><h3>On your device</h3><ul>{['Check the title against the terms you received','Keep the link for the current revision','Send your client or supplier a copy of the receipt'].map(item => <li key={item}><ArrowRight size={15}/>{item}</li>)}</ul></article></div><Link className='under-link' href='/app?view=receipts'>Open receipts <ArrowUpRight size={16}/></Link></section>;
 }

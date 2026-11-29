@@ -6,23 +6,35 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Link2, Plus, Wallet } from 'lucide
 import { watchWallet, type Discovery } from './wallet-discovery';
 import { ConnectPanel } from './connect-panel';
 import { RevisionDiff } from './revision-diff';
-import { WorkspaceNav, destinations, readView, viewPath, viewRecords, type WorkspaceView } from './workspace-nav';
+import { WorkspaceNav, destinations } from './workspace-nav';
+import { billingRoute, currentInvoices, stage, viewPath, type BillingFilter, type BillingView } from './billing';
+import { Overview, Payments } from './billing-pages';
 import { InvoiceList } from './invoice-list';
-import { AttachForm, InvoiceForm, Modal } from './forms';
+import { AttachForm, InvoiceForm, Modal, ToolPage } from './forms';
 import { InvoiceDetail } from './detail';
+import { SharePanel } from './share-panel';
+import { checkSharedBeforePay, knownShort, publishShort, shortPath } from './short-share';
 import { Brand, LiveNetwork } from './site';
-import { fileFingerprint, formatQor, invoiceDigest, payerIssue, paymentTerms, paymentTransfer, readShare, shareUrl, type RecordBundle } from './protocol';
-import { fetchReceipt, inspect, type Inspection } from './receipts';
+import { fileFingerprint, formatQor, invoiceDigest, issuerTransfer, payerIssue, paymentTerms, paymentTransfer, readShare, type RecordBundle } from './protocol';
+import { fetchIssuance, fetchReceipt, inspect, type Inspection } from './receipts';
 import { activeWallet, broadcast, connectWallet } from './wallet';
 import { importRecord, invoiceKey, loadRecords, message, replaceRecord, saveRecords, STORAGE_KEY } from './invoiceState';
 
-type Dialog = 'new' | 'revision' | 'share' | 'attach' | 'import' | 'wallet' | 'pay';
+import { useContractIndex } from './contract-index';
+import { contractShare } from './contract-invoice';
+
+type Dialog = 'new' | 'revision' | 'share' | 'attach' | 'import' | 'wallet' | 'pay' | 'recoverIssuer';
+
+const pages = { new: 'New invoice', revision: 'New revision', import: 'Open invoice link', share: 'Share link', attach: 'Add transaction ID', recoverIssuer: 'Find your transaction' } as const;
+function isTool(value: unknown): value is keyof typeof pages { return typeof value === 'string' && Object.hasOwn(pages, value); }
 
 export function App() {
+  const contracts=useContractIndex();
   const [records, setRecords] = useState<RecordBundle[]>([]);
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState('');
-  const [view, setView] = useState<WorkspaceView>('invoices');
+  const [view, setView] = useState<BillingView>('invoices');
+  const [filter, setFilter] = useState<BillingFilter>('all');
   const [dialog, setDialog] = useState<Dialog>();
   const [wallet, setWallet] = useState('');
   const [discovery, setDiscovery] = useState<Discovery>('checking');
@@ -44,13 +56,15 @@ export function App() {
   const recordsRef = useRef<RecordBundle[]>([]);
   const record = records.find(item => invoiceKey(item) === selected);
   const invoice = record?.invoice;
+  const draft = record && stage(record) === 'draft' ? record : undefined;
   const previous = invoice ? records.map(item => item.invoice).filter(item => item.id === invoice.id && item.revision < invoice.revision).sort((left, right) => right.revision - left.revision)[0] : undefined;
-  const queue = viewRecords(view, records);
-  const counts = { invoices: records.length, awaiting: viewRecords('awaiting', records).length, receipts: viewRecords('receipts', records).length };
+  const invoices = currentInvoices(records);
+  const payments = records.filter(item => item.payment);
+  const revisions = invoice ? records.filter(item => item.invoice.id === invoice.id).sort((left, right) => right.invoice.revision - left.invoice.revision) : [];
   const nextRevision = invoice ? Math.max(...records.filter(item => item.invoice.id === invoice.id).map(item => item.invoice.revision)) + 1 : 1;
   const outcome = checked?.record === record ? checked?.outcome ?? {} : {};
   const fileMatch = checkedFile?.key === selected ? checkedFile.match : undefined;
-  const link = record && dialog === 'share' ? shareUrl(record, location.href) : '';
+
 
   useEffect(() => {
     const stored = loadRecords();
@@ -65,10 +79,14 @@ export function App() {
     }
     function restore() {
       const url = new URL(location.href);
-      const key = url.searchParams.get('invoice') ?? '';
-      setView(readView(url));
+      const route = billingRoute(url);
+      const key = route.key;
+      setFilter(route.filter);
+      setView(route.view);
       show(recordsRef.current.some(item => invoiceKey(item) === key) ? key : '');
-      setDialog(undefined);
+      const panel = url.searchParams.get('panel');
+      const found = recordsRef.current.find(item => invoiceKey(item) === key);
+      setDialog(isTool(panel) && (panel === 'new' || panel === 'import' || (found && panel !== 'share')) ? panel : undefined);
       openShared();
     }
     restore();
@@ -87,13 +105,19 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!record?.payment) return;
+    if (!record?.payment && !record?.issuance) return;
     const controller = new AbortController();
     void inspect(record, controller.signal).then(result => {
-      if (!controller.signal.aborted) setChecked({ record, outcome: result });
+      if (controller.signal.aborted) return;
+      setChecked({ record, outcome: result });
+      if (result.payment && knownShort(record)) {
+        void publishShort(record).catch(() => { if (!controller.signal.aborted) setNotice('Payment verified. To update the short link, choose Share receipt and get the receipt link again. Do not pay again.'); });
+      }
     });
     return () => controller.abort();
   }, [record, refresh]);
+
+  useEffect(() => { if (ready) document.title = `${isTool(dialog) ? pages[dialog] : draft ? 'Edit draft' : record ? 'Invoice details' : destinations[view].title} | Bervis`; }, [ready, view, record, dialog, draft]);
 
   const connected = Boolean(wallet);
   useEffect(() => {
@@ -132,18 +156,20 @@ export function App() {
     setNotice('');
   }
 
-  function navigate(target: WorkspaceView, key = '', replace = false) {
-    const path = viewPath(target, key);
+  function navigate(target: BillingView, key = '', replace = false, status: BillingFilter = 'all') {
+    const path = viewPath(target, key, status);
     if (path !== location.pathname + location.search || location.hash) {
       if (replace) history.replaceState(history.state, '', path); else history.pushState(null, '', path);
     }
+    setDialog(undefined);
+    setFilter(status);
     setView(target);
     show(key);
   }
-  function select(key: string) { navigate(readView(new URL(location.href)), key); }
+  function select(key: string) { navigate(view, key, false, filter); }
 
   function save(incoming: RecordBundle) {
-    select(invoiceKey(incoming));
+    navigate(view === 'overview' ? 'invoices' : view, invoiceKey(incoming), isTool(dialog), filter);
     store(replaceRecord(recordsRef.current, incoming));
     setDialog(undefined);
   }
@@ -160,7 +186,18 @@ export function App() {
     setDialogError('');
     setWalletError('');
     if (kind === 'wallet' && discovery !== 'ready') setScan(value => value + 1);
+    if (kind === 'share' && (!record || (record.invoice.mode === 'signed' && !outcome.issuance))) return;
+    if (isTool(kind)) {
+      const url = new URL(location.href); url.searchParams.set('panel', kind);
+      history.pushState(null, '', url); window.scrollTo(0, 0);
+    }
     setDialog(kind);
+  }
+
+  function closeTool() {
+    if (action.current) return;
+    const url = new URL(location.href); url.searchParams.delete('panel');
+    history.replaceState(history.state, '', url); setDialog(undefined);
   }
 
   async function connect() {
@@ -183,49 +220,106 @@ export function App() {
     } catch (failure) { if (request === fileRequest.current) setError(message(failure)); }
   }
 
-  async function sign() {
-    if (!record || !invoice || action.current) return;
+  async function sign(kind: 'issue' | 'pay' = 'pay', creating?: RecordBundle, resuming?: RecordBundle) {
+    const target = creating ?? record;
+    if (!target || action.current) return;
+    const invoice = target.invoice;
+    let savedDraft = false;
     action.current = true;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       if (!navigator.locks) throw new Error('Signing requires HTTPS or localhost and a browser that supports Web Locks.');
-      await navigator.locks.request(`qp:sign:${invoiceKey(record)}`, { ifAvailable: true }, async lock => {
+      await navigator.locks.request(`qp:sign:${invoice.id}`, { ifAvailable: true }, async lock => {
         if (!lock) throw new Error('This invoice is already open for signing in another tab.');
-        const stored = loadRecords().find(item => invoiceKey(item) === invoiceKey(record));
+        const fresh = loadRecords();
+        if (creating) {
+          const original = resuming && fresh.find(item => invoiceKey(item) === invoiceKey(resuming));
+          if (resuming && (!original || stage(original) !== 'draft' || JSON.stringify(original.invoice) !== JSON.stringify(resuming.invoice) || fresh.some(item => item.invoice.id === invoice.id && item.invoice.revision > resuming.invoice.revision))) throw new Error('This draft changed in another tab. Reopen it from Invoices.');
+          if (fresh.some(item => item !== original && item.invoice.id === invoice.id && item.invoice.revision >= invoice.revision)) throw new Error('This revision already exists. Reopen the invoice before creating another.');
+          const next = replaceRecord(fresh, creating);
+          saveRecords(next); recordsRef.current = next; setRecords(next); savedDraft = true;
+        }
+        const stored = creating ?? fresh.find(item => invoiceKey(item) === invoiceKey(target));
         if (!stored || JSON.stringify(stored.invoice) !== JSON.stringify(invoice)) throw new Error('The saved invoice changed. Reopen it before paying.');
-        if (stored.payment || record.payment) throw new Error('This invoice already has a submitted payment. Check its transaction ID instead.');
         const digest = await invoiceDigest(invoice);
-        const transfer = paymentTransfer(invoice, digest, wallet);
+        if (kind === 'issue') {
+          if (stored.issuance || target.issuance || stored.payment) throw new Error('An issuer transaction already exists. Verify that ID instead.');
+          const transfer = issuerTransfer(invoice, digest);
+          const issuance = await broadcast(transfer);
+          setWallet(transfer.from);
+          save({ ...target, issuance });
+          return;
+        }
+        if (stored.payment || target.payment) throw new Error('This invoice already has a submitted payment. Check its transaction ID instead.');
+        if (invoice.mode === 'signed') {
+          if (!target.issuance || target.issuance !== stored.issuance) throw new Error('Verify the signed terms before paying.');
+          await fetchIssuance(target.issuance, issuerTransfer(invoice, digest));
+        }
+        const transfer = paymentTransfer(invoice, digest, wallet, target.issuance);
+        await checkSharedBeforePay(target);
         const payment = await broadcast(transfer);
         setWallet(transfer.from);
-        save({ ...record, payment });
+        save({ ...target, payment });
       });
       setNotice('Submitted to Diana. The status updates when the transaction is verified.');
-    } catch (failure) { setError(message(failure)); }
+    } catch (failure) {
+      if (creating && !savedDraft) throw failure;
+      if (creating) {
+        navigate('invoices', invoiceKey(creating), true);
+        const reason = message(failure);
+        if (/reject|declin|denied|cancel/i.test(reason)) setNotice('Draft saved. No invoice link was shared.');
+        else setError(`${reason} Your draft is saved. If you approved in QoreX, check the existing transaction before trying again.`);
+      } else setError(message(failure));
+    }
     finally { action.current = false; setBusy(false); }
   }
 
-  return <div className='workbench'>
-    <WorkspaceNav view={view} counts={counts} busy={busy} navigate={target => navigate(target)} />
-    <header className='workbar'><div className='mobile-mark'><Brand /></div><span className='work-crumb'>{destinations[view].title}{record ? ' / Invoice details' : ''}</span><div className='wallet-trigger'><span className='provider-hint' role='status'>{wallet ? 'Connected' : discovery === 'ready' ? 'QoreX detected' : 'Diana testnet'}</span><button className='button wallet' disabled={busy || connecting} onClick={() => { open('wallet'); if (!wallet && discovery === 'ready') void connect(); }}><Wallet size={15} />{wallet ? `${wallet.slice(0, 8)}…${wallet.slice(-4)}` : 'Connect QoreX'}</button></div></header>
+  return <div className='workbench' data-billing-view={view}>
+    <WorkspaceNav view={view} busy={busy} navigate={target => navigate(target)} />
+    <header className='workbar'><div className='mobile-mark'><Brand /></div><span className='work-crumb'>{destinations[view].title}{draft ? ' / Draft' : record ? ' / Invoice details' : ''}</span><div className='wallet-trigger'><span className='provider-hint' role='status'>{wallet ? 'Connected' : discovery === 'ready' ? 'QoreX detected' : 'Diana testnet'}</span><button className='button wallet' disabled={busy || connecting || isTool(dialog)} onClick={() => { open('wallet'); if (!wallet && discovery === 'ready') void connect(); }}><Wallet size={15} />{wallet ? `${wallet.slice(0, 8)}…${wallet.slice(-4)}` : 'Connect QoreX'}</button></div></header>
     <main className='work-content'>
       {error && <div className='banner error' role='alert'>{error}</div>}
       {notice && <div className='banner notice' role='status'>{notice}</div>}
-      {record ? <><button className='back-link' disabled={busy} onClick={() => select('')}><ArrowLeft size={15} /> {view === 'invoices' ? 'All invoices' : destinations[view].title}</button><h1 className='invoice-page-title'>Invoice details</h1><RevisionDiff current={record.invoice} previous={previous} /><InvoiceDetail record={record} outcome={outcome} wallet={wallet} fileMatch={fileMatch} busy={busy} checkFile={checkFile} open={open} refresh={() => { setChecked(undefined); setRefresh(count => count + 1); }} /></> : <><div className='work-heading'><div><h1>{destinations[view].title}</h1><p>{destinations[view].description}</p></div><div className='work-actions'><button className='button secondary' disabled={!ready} onClick={() => open('import')}><Link2 size={16} />Open invoice link</button>{view === 'invoices' && <button className='button primary' disabled={!ready} onClick={() => open('new')}><Plus size={16} />New invoice</button>}</div></div><InvoiceList key={view} view={view} records={queue} ready={ready} select={select} /></>}
-      <footer className='work-foot'><LiveNetwork /><Link href='/docs#setup'>Wallet setup <ArrowUpRight size={13} /></Link></footer>
-    </main>
-    {(dialog === 'new' || dialog === 'revision') && <Modal title={dialog === 'new' ? 'New invoice' : 'New revision'} onClose={() => setDialog(undefined)}><InvoiceForm existing={dialog === 'revision' ? invoice : undefined} revision={dialog === 'revision' ? nextRevision : 1} wallet={wallet} save={next => save({ invoice: next })} /></Modal>}
-    {dialog === 'attach' && record && <Modal title='Add transaction ID' onClose={() => setDialog(undefined)}><AttachForm payment={record.payment} save={async payment => {
+      {!isTool(dialog) && !draft && (record ? <><button className='back-link' disabled={busy} onClick={() => select('')}><ArrowLeft size={15} /> {view === 'invoices' ? 'All invoices' : destinations[view].title}</button><h1 className='invoice-page-title'>Invoice details</h1>{revisions.length > 1 && <label className='revision-picker'>Saved revisions<select aria-label='Saved revisions' disabled={busy} value={selected} onChange={event => select(event.target.value)}>{revisions.map(item => <option key={invoiceKey(item)} value={invoiceKey(item)}>Revision {item.invoice.revision}{item === revisions[0] ? ' · Latest' : ''}</option>)}</select></label>}<RevisionDiff current={record.invoice} previous={previous} /><InvoiceDetail record={record} outcome={outcome} wallet={wallet} fileMatch={fileMatch} busy={busy} checkFile={checkFile} open={open} refresh={() => { setChecked(undefined); setRefresh(count => count + 1); }} /></> : <><div className='work-heading'><div><h1>{destinations[view].title}</h1><p>{destinations[view].description}</p></div><div className='work-actions'><button className='button secondary' disabled={!ready} onClick={() => open('import')}><Link2 size={16} />Open invoice link</button>{view !== 'payments' && <button className='button primary' disabled={!ready} onClick={() => open('new')}><Plus size={16} />New invoice</button>}</div></div>{view === 'overview' ? <Overview contracts={contracts} invoices={invoices} payments={payments} ready={ready} invoicesWith={status => navigate('invoices', '', false, status)} openPayments={() => navigate('payments')} /> : view === 'payments' ? <Payments contracts={contracts} payments={payments} ready={ready} select={select} /> : <InvoiceList contracts={contracts} records={invoices} ready={ready} select={select} filter={filter} changeFilter={status => navigate('invoices', '', false, status)} />}</>)}
+    {!isTool(dialog) && draft && <ToolPage busy={busy} title='Edit draft' onClose={() => select('')}>
+      {revisions[0] !== draft ? <button className='button secondary' onClick={() => select(invoiceKey(revisions[0]))}>Open latest revision</button> : <InvoiceForm key={invoiceKey(draft)} resuming existing={draft.invoice} revision={draft.invoice.revision} wallet={wallet} save={next => {
+        const changed = JSON.stringify(draft.invoice) !== JSON.stringify(next);
+        return sign('issue', { invoice: changed ? { ...next, revision: nextRevision } : next }, draft);
+      }} />}
+      <details className='draft-help'><summary>Already approved in QoreX?</summary><p>If QoreX shows a completed transaction, use its ID instead of signing again.</p><button className='button quiet' disabled={busy} onClick={() => open('recoverIssuer')}>Use a transaction ID</button></details>
+    </ToolPage>}
+    {dialog === 'new' && <ToolPage busy={busy} title='New invoice' onClose={closeTool}><InvoiceForm revision={1} wallet={wallet} getPayout={async () => { const account = wallet || await connectWallet(); setWallet(account); return account; }} save={next => sign('issue', { invoice: next })} /></ToolPage>}
+    {dialog === 'revision' && invoice && <ToolPage busy={busy} title='New revision' onClose={closeTool}><InvoiceForm existing={invoice} revision={nextRevision} wallet={wallet} save={next => sign('issue', { invoice: next })} /></ToolPage>}
+    {dialog === 'attach' && record && <ToolPage busy={busy} title='Add transaction ID' onClose={closeTool}><AttachForm payment={record.payment} save={async payment => {
       const digest = await invoiceDigest(record.invoice);
-      await fetchReceipt(payment, paymentTerms(record.invoice, digest));
+      if (record.invoice.mode === 'signed') {
+        if (!record.issuance) throw new Error('Verify the issuer transaction first.');
+        await fetchIssuance(record.issuance, issuerTransfer(record.invoice, digest));
+      }
+      await fetchReceipt(payment, paymentTerms(record.invoice, digest, record.issuance));
       const latest = recordsRef.current.find(item => invoiceKey(item) === invoiceKey(record));
       if (!latest || latest.payment !== record.payment) throw new Error('Payment details changed. Reopen this invoice.');
-      save({ invoice: record.invoice, payment });
-    }} /></Modal>}
-    {dialog === 'import' && <Modal title='Open invoice link' onClose={() => setDialog(undefined)}><form className='form' onSubmit={event => { event.preventDefault(); try { loadShared(readShare(paste)); setPaste(''); } catch (failure) { setDialogError(message(failure)); } }}><p className='muted'>Paste a shared invoice or receipt link. Any included transaction IDs are checked against Diana. No wallet is needed to verify a receipt.</p><label>Invoice or receipt link<textarea value={paste} onChange={event => setPaste(event.target.value)} rows={4} required autoFocus /></label>{dialogError && <p className='form-error' role='alert'>{dialogError}</p>}<button className='button primary'>Open invoice <ArrowRight size={16} /></button></form></Modal>}
-    {dialog === 'share' && record && <Modal title={outcome.payment ? 'Share this receipt' : 'Share this invoice'} onClose={() => setDialog(undefined)}><div className='form'><p className='muted'>This link contains the invoice details and the proof IDs currently attached. After a payment, copy a fresh link. Share it only with the intended recipients.</p><label>Share link<textarea value={link} readOnly rows={4} onFocus={event => event.currentTarget.select()} /></label>{dialogError && <p className='form-error' role='alert'>{dialogError}</p>}<button className='button primary' onClick={async () => { try { await navigator.clipboard.writeText(link); setNotice('Link copied.'); setDialog(undefined); } catch { setDialogError('Clipboard unavailable. Select and copy the link manually.'); } }}><Link2 size={16} /> Copy link</button></div></Modal>}
+      save({ ...record, payment });
+    }} /></ToolPage>}
+    {dialog === 'import' && <ToolPage busy={busy} title='Open invoice link' onClose={closeTool}><form className='form' onSubmit={event => { event.preventDefault(); try { const short = shortPath(paste.trim(), location.origin); if (short) { location.assign(short); return; } const bill=contractShare(paste,location.origin);if(bill){location.assign(bill);return;}loadShared(readShare(paste)); setPaste(''); } catch (failure) { setDialogError(message(failure)); } }}><p className='muted'>Paste a shared invoice or receipt link. Any included transaction IDs are checked against Diana. No wallet is needed to verify a receipt.</p><label>Invoice or receipt link<textarea value={paste} onChange={event => setPaste(event.target.value)} rows={4} required autoFocus /></label>{dialogError && <p className='form-error' role='alert'>{dialogError}</p>}<button className='button primary'>Open invoice <ArrowRight size={16} /></button></form></ToolPage>}
+    {dialog === 'share' && record && <ToolPage busy={busy} title={outcome.payment ? 'Share this receipt' : 'Share this invoice'} onClose={closeTool}><SharePanel key={invoiceKey(record)} record={record}/></ToolPage>}
+    {dialog === 'recoverIssuer' && record && <ToolPage busy={busy} title='Find your transaction' onClose={closeTool}><AttachForm kind='issuer' payment={record.issuance} save={async issuance => {
+      const digest = await invoiceDigest(record.invoice);
+      await fetchIssuance(issuance, issuerTransfer(record.invoice, digest));
+      if (!navigator.locks) throw new Error('Open Bervis on HTTPS or localhost to save this transaction.');
+      await navigator.locks.request(`qp:sign:${record.invoice.id}`, { ifAvailable: true }, lock => {
+        if (!lock) throw new Error('An invoice action is still in progress. Wait before checking this ID again.');
+        const fresh = loadRecords();
+        const latest = fresh.find(item => invoiceKey(item) === invoiceKey(record));
+        if (!latest || latest.payment || latest.issuance !== record.issuance || JSON.stringify(latest.invoice) !== JSON.stringify(record.invoice)) throw new Error('This invoice changed. Open it again.');
+        recordsRef.current = fresh;
+        save({ ...latest, issuance });
+      });
+    }} /></ToolPage>}
+      <footer className='work-foot'><LiveNetwork /><Link href='/docs#setup'>Wallet setup <ArrowUpRight size={13} /></Link></footer>
+    </main>
     {dialog === 'pay' && record && <Modal title='Confirm payment' onClose={() => setDialog(undefined)}><div className='form'><p>Send <strong>{formatQor(record.invoice.amount)} test QOR</strong> to the contributor for {record.invoice.title} (revision {record.invoice.revision}). Network fees are shown in QoreX.</p><div>From your wallet</div><code className='full-address'>{wallet}</code><div>To the invoice recipient</div><code className='full-address'>{record.invoice.payee}</code><p className='muted'>Confirm this revision has not already been paid from another device. Shared links do not update automatically.</p><button className='button primary' disabled={busy || !!record.payment || !wallet || Boolean(payerIssue(record.invoice, wallet))} onClick={() => { setDialog(undefined); void sign(); }}>Continue to QoreX <ArrowRight size={16} /></button></div></Modal>}
     {dialog === 'wallet' && <Modal variant='connect' title={wallet ? 'Connected wallet' : 'Connect wallet'} onClose={() => setDialog(undefined)}><ConnectPanel discovery={discovery} names={providerNames} wallet={wallet} connecting={connecting} error={walletError} connect={() => void connect()} scan={() => setScan(value => value + 1)} disconnect={() => { setWallet(''); setWalletError(''); setDialog(undefined); }} /></Modal>}
   </div>;

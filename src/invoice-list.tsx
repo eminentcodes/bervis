@@ -1,23 +1,33 @@
 import { useState } from 'react';
-import { ArrowUpRight, FileText, Search } from 'lucide-react';
+import { ArrowUpRight, Search } from 'lucide-react';
 import { formatQor, invoiceRef, type RecordBundle } from './protocol';
 import { invoiceKey } from './invoiceState';
-import type { WorkspaceView } from './workspace-nav';
+import { filters, stage, type BillingFilter } from './billing';
+import { LedgerArt } from './ledger-art';
 
-export function InvoiceList({ records, ready, select, view }: { records: RecordBundle[]; ready: boolean; select: (key: string) => void; view: WorkspaceView }) {
+import type { ContractRow } from './contract-index';
+
+interface Props {
+  contracts: ContractRow[];
+  records: RecordBundle[];
+  ready: boolean;
+  select: (key: string) => void;
+  filter: BillingFilter;
+  changeFilter: (value: BillingFilter) => void;
+}
+
+export function InvoiceList({ contracts, records, ready, select, filter, changeFilter }: Props) {
   const [query, setQuery] = useState('');
-  const [role, setRole] = useState('All invoices');
-  const tabs = ['All invoices', 'Awaiting payment', 'With receipts'];
-  const emptyTitle = view === 'awaiting' ? 'Nothing awaiting payment' : view === 'receipts' ? 'No receipts yet' : 'No invoices yet';
-  const emptyCopy = view === 'awaiting' ? 'Unpaid invoices appear here when you create or open one.' : view === 'receipts' ? 'Open a paid invoice link to check its receipt.' : 'Create an invoice or open a shared link to see it here.';
-  const filtered = records.filter(item => {
-    if (role === 'Awaiting payment' && item.payment || role === 'With receipts' && !item.payment) return false;
-    return [item.invoice.title, invoiceRef(item.invoice), item.invoice.deliverable, item.invoice.payee].join(' ').toLowerCase().includes(query.trim().toLowerCase());
-  });
-  return <section className='invoice-list' aria-label='Invoice list'><div className='list-controls'>{view === 'invoices' ? <div role='group' aria-label='Filter invoices' className='list-tabs'>{tabs.map(tab => <button key={tab} aria-pressed={role === tab} onClick={() => setRole(tab)}>{tab}{tab === 'All invoices' && <span>{records.length}</span>}</button>)}</div> : <strong className='queue-label'>{records.length} {records.length === 1 ? 'invoice' : 'invoices'}</strong>}<label className='list-search'><Search size={15} /><input value={query} placeholder='Search invoices' aria-label='Search invoices' onChange={event => setQuery(event.target.value)} /></label></div>
-    <div className='ledger-head' aria-hidden='true'><span>Invoice</span><span>Status</span><span>Amount</span><span /></div>
-    {filtered.map(item => <button className='ledger-row' key={invoiceKey(item)} onClick={() => select(invoiceKey(item))}><span className='ledger-name'><strong>{item.invoice.title}</strong><small>{invoiceRef(item.invoice)} · Revision {item.invoice.revision}</small></span><span className='ledger-stage'>{item.payment ? 'Payment ID attached' : 'Awaiting payment'}</span><span className='ledger-amount'>{formatQor(item.invoice.amount)} QOR</span><ArrowUpRight size={16} /></button>)}
-    {!filtered.length && <div className='ledger-empty'><span className='empty-sheet'><FileText size={32} strokeWidth={1.3} /></span><h2>{!ready ? 'Loading invoices…' : records.length ? 'No matching invoices' : emptyTitle}</h2><p>{records.length ? 'Try a different search or filter.' : emptyCopy}</p>{records.length > 0 && <button className='button secondary' onClick={() => { setRole(tabs[0]); setQuery(''); }}>Clear filters</button>}</div>}
-    <div className='ledger-footer'>{filtered.length} {filtered.length === 1 ? 'invoice' : 'invoices'}<span>Saved in this browser</span></div>
+  const filtered = records.filter(item => (filter === 'all' || stage(item) === filter) && [item.invoice.title, invoiceRef(item.invoice), item.invoice.deliverable, item.invoice.payee].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const bills=contracts.filter(item=>(filter==='all'||item.filter===filter)&&[item.title,item.key].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const total=filtered.length+bills.length, any=records.length+contracts.length;
+  return <section className='invoice-list' aria-label='Invoice register'>
+    <div className='register-mast'><h2>Invoice register</h2><label className='list-search'><Search size={15} /><input value={query} placeholder='Search invoices' aria-label='Search invoices' onChange={event => setQuery(event.target.value)} /></label></div>
+    <div className='list-controls'><div role='group' aria-label='Filter invoices' className='list-tabs'>{(Object.keys(filters) as BillingFilter[]).map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => changeFilter(tab)}>{filters[tab]}</button>)}</div></div>
+    <div className='ledger-head' aria-hidden='true'><span>Invoice</span><span>Status</span><span>Invoice amount</span><span /></div>
+    {bills.map(item=><a className='ledger-row' key={item.key} href={item.href}><span className='ledger-name'><strong>{item.title}</strong><small>{item.filter==='draft'?'Local draft':'Diana invoice'}</small></span><span className={'ledger-stage tag-'+(item.filter??'unknown')}>{item.status}</span><span className='ledger-amount'>{item.amount} QOR</span><ArrowUpRight size={16}/></a>)}
+    {filtered.map(item => <button className='ledger-row' key={invoiceKey(item)} onClick={() => select(invoiceKey(item))}><span className='ledger-name'><strong>{item.invoice.title}</strong><small>{invoiceRef(item.invoice)} · Rev. {item.invoice.revision}</small></span><span className={'ledger-stage tag-' + stage(item)}>{stage(item) === 'draft' ? 'Draft' : filters[stage(item)]}</span><span className='ledger-amount'>{formatQor(item.invoice.amount)} QOR</span><ArrowUpRight size={16} /></button>)}
+    {!total && <div className='ledger-empty'><LedgerArt kind='invoice' /><h2>{!ready ? 'Loading invoices…' : any ? 'No matching invoices' : 'No invoices yet'}</h2><p>{any ? 'Try another title or invoice status.' : 'Create your first invoice or open one from a link.'}</p>{any > 0 && <button className='button secondary' onClick={() => { changeFilter('all'); setQuery(''); }}>Clear filters</button>}</div>}
+    <div className='ledger-footer'>{total} {total === 1 ? 'invoice' : 'invoices'}<span>Latest revision · This browser</span></div>
   </section>;
 }

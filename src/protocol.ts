@@ -13,7 +13,7 @@ export interface Invoice {
   deliverable: string;
   fileHash: string;
   payee: string;
-  mode: 'direct' | 'open';
+  mode: 'direct' | 'open' | 'signed';
   treasury?: string;
   amount: string;
 }
@@ -21,6 +21,7 @@ export interface Invoice {
 export interface RecordBundle {
   invoice: Invoice;
   payment?: string;
+  issuance?: string;
 }
 
 export interface Transfer {
@@ -79,8 +80,8 @@ export function parseInvoice(value: unknown): Invoice {
   if (typeof invoice.revision !== 'number' || !Number.isInteger(invoice.revision) || invoice.revision < 1 || invoice.revision > 9999) throw new Error('Invalid invoice revision.');
   if (typeof invoice.amount !== 'string' || !/^[1-9]\d{0,15}$/.test(invoice.amount)) throw new Error('Invalid invoice amount.');
   const payee = address(invoice.payee);
-  if ((invoice.mode !== 'direct' && invoice.mode !== 'open') || invoice.reviewer != null) throw new Error('This invoice format is no longer supported. Ask the sender for a new direct invoice.');
-  if (invoice.mode === 'open' && invoice.treasury !== undefined) throw new Error('An open invoice cannot assign a paying wallet.');
+  if ((invoice.mode !== 'direct' && invoice.mode !== 'open' && invoice.mode !== 'signed') || invoice.reviewer != null) throw new Error('This invoice format is no longer supported. Ask the sender for a new direct invoice.');
+  if (invoice.mode !== 'direct' && invoice.treasury !== undefined) throw new Error('An open invoice cannot assign a paying wallet.');
   const treasury = invoice.mode === 'direct' ? address(invoice.treasury) : undefined;
   if (payee === treasury) throw new Error('Use distinct wallets for the payer and recipient.');
   const noFile = !invoice.deliverable && !invoice.fileHash;
@@ -97,7 +98,10 @@ export function parseBundle(value: unknown): RecordBundle {
   const invoice = parseInvoice(record.invoice);
   if (record.approval != null) throw new Error('This invoice format is no longer supported. Ask for a new direct invoice.');
   const payment = record.payment === undefined ? undefined : normalizeHash(record.payment);
-  return { invoice, payment };
+  const issuance = record.issuance === undefined ? undefined : normalizeHash(record.issuance);
+  if (issuance && invoice.mode !== 'signed') throw new Error('An older invoice cannot claim signed terms.');
+  if (invoice.mode === 'signed' && payment && !issuance) throw new Error('Missing issuer transaction for this receipt.');
+  return { invoice, payment, ...(issuance ? { issuance } : {}) };
 }
 
 export async function fingerprint(bytes: BufferSource): Promise<string> {
@@ -113,7 +117,7 @@ export async function fileFingerprint(file: File): Promise<string> {
 export async function invoiceDigest(value: Invoice): Promise<string> {
   const invoice = parseInvoice(value);
   return fingerprint(encoder.encode(JSON.stringify([
-    invoice.mode === 'direct' ? 'qp-direct-invoice-v1' : 'qp-open-invoice-v1', CHAIN_ID, invoice.id, invoice.revision, invoice.title, invoice.deliverable,
+    invoice.mode === 'signed' ? 'bervis-signed-invoice-v1' : invoice.mode === 'direct' ? 'qp-direct-invoice-v1' : 'qp-open-invoice-v1', CHAIN_ID, invoice.id, invoice.revision, invoice.title, invoice.deliverable,
     invoice.fileHash, invoice.payee, null, invoice.treasury ?? null, DENOM, invoice.amount,
   ])));
 }
@@ -150,8 +154,15 @@ export function readShare(value: string): RecordBundle {
 
 export type PaymentTerms = Omit<Transfer, 'from'> & { from?: string };
 
-export function paymentTerms(value: Invoice, digest: string): PaymentTerms {
+export function issuerTransfer(value: Invoice, digest: string): Transfer {
   const invoice = parseInvoice(value);
+  if (invoice.mode !== 'signed') throw new Error('This invoice does not have issuer-signed terms.');
+  return { from: invoice.payee, to: invoice.payee, amount: '1', memo: `bervis:issue:v1:${normalizeHash(digest).toLowerCase()}` };
+}
+
+export function paymentTerms(value: Invoice, digest: string, issuance?: string): PaymentTerms {
+  const invoice = parseInvoice(value);
+  if (invoice.mode === 'signed') return { to: invoice.payee, amount: invoice.amount, memo: `bervis:pay:v1:${normalizeHash(digest).toLowerCase()}:${normalizeHash(issuance).toLowerCase()}` };
   return { from: invoice.treasury, to: invoice.payee, amount: invoice.amount, memo: `qp:v1:${invoice.mode}:${normalizeHash(digest).toLowerCase()}` };
 }
 
@@ -161,8 +172,8 @@ export function payerIssue(invoice: Invoice, wallet: string): string {
   return '';
 }
 
-export function paymentTransfer(value: Invoice, digest: string, payer?: string): Transfer {
-  const terms = paymentTerms(value, digest);
+export function paymentTransfer(value: Invoice, digest: string, payer?: string, issuance?: string): Transfer {
+  const terms = paymentTerms(value, digest, issuance);
   const from = address(payer ?? terms.from);
   if (from === terms.to || (terms.from && from !== terms.from)) throw new Error('This wallet cannot pay this invoice.');
   return { ...terms, from };

@@ -1,4 +1,4 @@
-import { address, DENOM, invoiceDigest, MSG_SEND, normalizeHash, object, paymentTerms, type RecordBundle, type PaymentTerms } from './protocol.ts';
+import { address, DENOM, invoiceDigest, issuerTransfer, MSG_SEND, normalizeHash, object, paymentTerms, type RecordBundle, type PaymentTerms } from './protocol.ts';
 
 export interface Receipt {
   hash: string;
@@ -9,16 +9,25 @@ export interface Receipt {
 
 export interface Inspection {
   payment?: Receipt;
+  issuance?: Receipt;
   error?: string;
 }
 
 export async function inspect(record: RecordBundle, signal?: AbortSignal): Promise<Inspection> {
-  if (!record.payment) return {};
+  if (!record.payment && !record.issuance) return {};
+  let issuance: Receipt | undefined;
   try {
     const digest = await invoiceDigest(record.invoice);
-    const transfer = paymentTerms(record.invoice, digest);
-    return { payment: await fetchReceipt(record.payment, transfer, signal, true) };
-  } catch (failure) { return { error: failure instanceof Error ? failure.message : String(failure) }; }
+    if (record.invoice.mode === 'signed') {
+      if (!record.issuance) throw new Error('The issuer has not signed this revision.');
+      issuance = await fetchIssuance(record.issuance, issuerTransfer(record.invoice, digest), signal, true);
+    }
+    if (!record.payment) return { issuance };
+    const transfer = paymentTerms(record.invoice, digest, record.issuance);
+    const payment = await fetchReceipt(record.payment, transfer, signal, true);
+    if (issuance && BigInt(payment.height) < BigInt(issuance.height)) throw new Error('The payment predates the signed invoice terms.');
+    return { issuance, payment };
+  } catch (failure) { return { issuance, error: failure instanceof Error ? failure.message : String(failure) }; }
 }
 
 function list(value: unknown): unknown[] {
@@ -38,6 +47,15 @@ function byteLength(value: unknown): number {
 }
 
 export function verifyReceipt(input: unknown, hash: string, expected: PaymentTerms): Receipt {
+  return verifyTransfer(input, hash, expected, false);
+}
+
+export function verifyIssuance(input: unknown, hash: string, expected: PaymentTerms): Receipt {
+  if (expected.from !== expected.to || expected.amount !== '1' || !/^bervis:issue:v1:[0-9a-f]{64}$/.test(expected.memo)) throw new Error('Invalid issuer commitment.');
+  return verifyTransfer(input, hash, expected, true);
+}
+
+function verifyTransfer(input: unknown, hash: string, expected: PaymentTerms, self: boolean): Receipt {
   const clean = normalizeHash(hash);
   const result = object(input);
   const response = object(result.tx_response);
@@ -50,7 +68,7 @@ export function verifyReceipt(input: unknown, hash: string, expected: PaymentTer
   const coins = list(message.amount);
   const coin = object(coins[0]);
   const signer = address(message.from_address);
-  if (messages.length !== 1 || message['@type'] !== MSG_SEND || (expected.from !== undefined && signer !== expected.from) || signer === expected.to || message.to_address !== expected.to || coins.length !== 1 || coin.denom !== DENOM || coin.amount !== expected.amount) {
+  if (messages.length !== 1 || message['@type'] !== MSG_SEND || (expected.from !== undefined && signer !== expected.from) || (signer === expected.to) !== self || message.to_address !== expected.to || coins.length !== 1 || coin.denom !== DENOM || coin.amount !== expected.amount) {
     throw new Error('The signer, recipient, or amount does not match this invoice action.');
   }
   if (body.memo !== expected.memo) throw new Error('This transaction was not signed for this invoice revision and action.');
@@ -71,11 +89,19 @@ export function verifyReceipt(input: unknown, hash: string, expected: PaymentTer
 }
 
 export async function fetchReceipt(hash: string, transfer: PaymentTerms, signal?: AbortSignal, wait = false): Promise<Receipt> {
+  return fetchVerified(hash, transfer, verifyReceipt, signal, wait);
+}
+
+export function fetchIssuance(hash: string, transfer: PaymentTerms, signal?: AbortSignal, wait = false): Promise<Receipt> {
+  return fetchVerified(hash, transfer, verifyIssuance, signal, wait);
+}
+
+async function fetchVerified(hash: string, transfer: PaymentTerms, verify: typeof verifyReceipt, signal?: AbortSignal, wait = false): Promise<Receipt> {
   const clean = normalizeHash(hash);
   for (let attempt = 0; attempt < (wait ? 10 : 1); attempt++) {
     const timeout = AbortSignal.timeout(8000);
     const response = await fetch(`/api/tx/${clean}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, cache: 'no-store' });
-    if (response.ok) return verifyReceipt(await response.json(), clean, transfer);
+    if (response.ok) return verify(await response.json(), clean, transfer);
     if (response.status !== 404) throw new Error(`Diana readback is unavailable (HTTP ${response.status}).`);
     if (attempt < 9 && wait) await new Promise(resolve => setTimeout(resolve, 1800));
   }

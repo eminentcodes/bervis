@@ -20,24 +20,24 @@ function HeroTitle() {
 
 const topics = [
   { title: 'Wallets & signing', questions: [
-    ['Who needs QoreX?', 'Only the person paying. You can create an invoice or check a receipt without a wallet connection. To pay, select the Native account in QoreX on Diana testnet. Your client connects their own wallet at checkout. You don’t need their address to send the invoice.'],
-    ['Why two signatures if I only confirm once?', 'QoreX signs the same payment with two methods: secp256k1, the classical signature, and ML-DSA-87, the post-quantum signature. Diana checks both. You confirm once; there is no second signer or second payment.'],
-    ['Does this move real money?', 'It moves test QOR between two Diana testnet addresses, not mainnet funds. The paying wallet needs enough test QOR for the invoice and the network fee. The app never takes custody of the funds.'],
+    ['Who needs QoreX?', 'Use your native QoreX account on Diana testnet to issue or pay an invoice. Your address starts with qor1. Anyone with the link can read the receipt without a wallet.'],
+    ['Where does post-quantum signing come in?', 'QoreX signs both the invoice transaction and the payment with a classical signature and a post-quantum signature. Bervis checks the evidence on Diana before showing a verified receipt.'],
+    ['Does this move real money?', 'Bervis runs on Diana testnet. The client sends test QOR, plus the network fee shown in QoreX.'],
   ] },
   { title: 'Invoice details & privacy', questions: [
-    ['How does a payment identify my invoice?', 'The transfer memo includes a SHA-256 digest: a fingerprint of the invoice ID, revision, amount, payout address and other terms. Change the amount or payout address and the digest changes. An old payment won’t settle the new revision.'],
-    ['Does my file go on the blockchain?', 'No. Your browser fingerprints the file without uploading it. Anyone with the invoice link can read the title, file name, fingerprint, amount and addresses. Diana records the transfer and its memo publicly, not the file.'],
+    ['What keeps two bills for the same amount apart?', 'Each invoice has its own ID. The payment memo ties the transfer to one signed revision. A transfer for the logo invoice cannot verify as payment for the flyer invoice.'],
+    ['Who can see my invoice?', 'The link includes the title and amount, so send it only to the intended recipient. Diana publicly records the transfer amount, wallet addresses and memo. The memo identifies the terms by fingerprint rather than publishing the invoice title.'],
   ] },
   { title: 'Payments & receipts', questions: [
-    ['What does “Paid” actually prove?', 'The app looks up the transaction ID on Diana. It requires a successful transfer with the correct recipient, amount, denomination and invoice memo. The paying address comes from that transfer and must match the wallet Diana verified. A matching receipt proves payment, not that the client accepted the work.'],
-    ['I have a transaction ID. Should I pay again?', 'No. A submitted payment can take time to appear in Diana’s records. Use Retry verification to check the same ID. If you closed the page, open the invoice and choose Add transaction ID. Neither action sends another payment.'],
-    ['Why does my original invoice link still look unpaid?', 'The link is a snapshot. After payment, the client selects Share receipt and sends the new link back to you. Open it on any device to check the transaction without connecting a wallet.'],
+    ['What does Paid prove?', 'Bervis matched a confirmed transfer to this invoice revision, including its amount and recipient. It does not prove that the client accepted the work.'],
+    ['I already signed. Should I pay again?', 'No. Keep the transaction ID and use Check Diana. A network delay is not evidence that the payment failed.'],
+    ['Do I need a different link for the receipt?', 'Not with a short link. Reopen it once Bervis has attached the verified payment. If you use a portable link, share the updated receipt instead.'],
   ] },
 ];
 
 export default function HomePage() {
   return <div className='public-site'><SiteHeader /><LandingMotion>
-    <section className='hero' data-scroll-scene='hero'><div className='hero-glow' aria-hidden='true' /><div className='hero-copy'><HeroTitle /><p>Your client confirms once in QoreX.<br className='wide-break' /> Diana testnet verifies two signatures on that payment.</p><Link className='solid-link' href='/app'>View invoices <ArrowRight size={17} /></Link></div><PaymentDiagram /></section>
+    <section className='hero' data-scroll-scene='hero'><div className='hero-glow' aria-hidden='true' /><div className='hero-copy'><HeroTitle /><p>Send one invoice link.<br className='wide-break' /> Your client pays in QoreX and shares a receipt you can verify.</p><Link className='solid-link' href='/app'>View invoices <ArrowRight size={17} /></Link></div><PaymentDiagram /></section>
     <HandoffSection /><SigningSection />
     <ReceiptSection />
     <section id='faq' className='site-section faq-section'>

@@ -35,5 +35,6 @@ export function importRecord(records: RecordBundle[], value: RecordBundle): Reco
   if (!stored) return replaceRecord(records, incoming);
   if (JSON.stringify(stored.invoice) !== JSON.stringify(incoming.invoice)) throw new Error('This link changes an existing revision. Ask for a new revision.');
   if (stored.payment && incoming.payment && stored.payment !== incoming.payment) throw new Error('This link conflicts with the saved payment.');
-  return replaceRecord(records, { invoice: stored.invoice, payment: stored.payment ?? incoming.payment });
+  if (stored.issuance && incoming.issuance && stored.issuance !== incoming.issuance) throw new Error('This link conflicts with the saved issuer transaction.');
+  return replaceRecord(records, { ...incoming, invoice: stored.invoice, payment: stored.payment ?? incoming.payment, ...(stored.issuance ? { issuance: stored.issuance } : {}) });
 }

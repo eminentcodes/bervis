@@ -20,7 +20,7 @@ export async function attestDeployment(rpc: Rpc, hash: string, artifact: { creat
   const [rawTx, code] = await Promise.all([rpc('eth_getTransactionByHash', [hash]), rpc('eth_getCode', [address, 'latest'])]);
   const tx = fields(rawTx);
   if (String(tx.hash).toLowerCase() !== hash.toLowerCase() || !evmHash.test(String(receipt.blockHash)) || String(tx.blockHash).toLowerCase() !== String(receipt.blockHash).toLowerCase() || String(tx.blockNumber).toLowerCase() !== String(receipt.blockNumber).toLowerCase()) throw new Error('Diana returned inconsistent transaction and receipt details. Check this ID again.');
-  if (tx.to !== null || String(tx.from).toLowerCase() !== deployer.toLowerCase() || String(tx.input).toLowerCase() !== artifact.creation || String(code).toLowerCase() !== artifact.runtime) throw new Error('The deployed bytecode does not match this invoice registry build.');
+  if (tx.to !== null || String(tx.from).toLowerCase() !== deployer.toLowerCase() || String(tx.input).toLowerCase() !== artifact.creation || String(code).toLowerCase() !== artifact.runtime) throw new Error('The deployed bytecode does not match this contract build.');
   return { chainId: 9800, address, deployer, transaction: hash.toLowerCase(), block: BigInt(String(receipt.blockNumber)).toString() };
 }
 

@@ -74,3 +74,25 @@ test('ordinary transfers, value-bearing deployments and payable record attempts 
   expectRevert(await record(12, digest, publisher, fundedCall));
   assert.equal(await firstSeen(12, publisher, digest), 0n);
 });
+
+test('interleaved publishers retain their own first block after same-block and later repeats', async () => {
+  const { record, firstSeen } = await setup();
+  const publishers = [publisher, other, ...['33', '44'].map(pair => createAddressFromString(`0x${pair.repeat(20)}`))];
+  const fingerprints = ['00'.repeat(31) + '01', '01' + '00'.repeat(31), 'ff'.repeat(32), 'ff'.repeat(31) + 'fe'];
+  const expected = [];
+  for (const [round, caller] of publishers.entries()) {
+    for (const [offset, fingerprint] of fingerprints.entries()) {
+      expected.push({ caller, fingerprint, block: 10 + ((round + offset) % 3) });
+    }
+  }
+  expected.sort((first, second) => first.block - second.block);
+  for (const { caller, fingerprint, block } of expected) {
+    assert.equal(await firstSeen(block, caller, fingerprint), 0n);
+    assert.equal((await record(block, fingerprint, caller)).exceptionError, undefined);
+    expectRevert(await record(block, fingerprint, caller), '0x103b4afe');
+  }
+  for (const { caller, fingerprint, block } of expected.reverse()) {
+    expectRevert(await record(40, fingerprint, caller), '0x103b4afe');
+    assert.equal(await firstSeen(40, caller, fingerprint), BigInt(block));
+  }
+});

@@ -1,0 +1,13 @@
+.certificate-sheet { margin:clamp(22px,6vw,72px) auto; width:min(700px,calc(100% - 32px)); box-sizing:border-box; padding:clamp(20px,5vw,54px); background:#fffefa; border:1px solid #ded8cf; border-top:5px solid #d96232; overflow-wrap:anywhere; }
+.certificate-sheet h1 { margin:8px 0 24px; font-size:clamp(32px,6vw,54px); letter-spacing:-.055em; line-height:1.05; }
+.certificate-sheet h2 { margin:18px 0 6px; }
+.certificate-status,.certificate-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.certificate-status { color:#36513c; font-weight:700; }
+.certificate-total { margin:0; font-size:clamp(26px,5vw,40px); font-weight:650; }
+.certificate-total small,.certificate-sheet small { font-size:13px; }
+.certificate-sheet dl { margin:24px 0; border-top:1px solid #dcd6cf; }
+.certificate-sheet dl div { padding:14px 0; border-bottom:1px solid #dcd6cf; }
+.certificate-sheet dt { font-weight:700; }
+.certificate-sheet dd { margin:4px 0 0; font-size:13px; line-height:1.7; }
+.certificate-actions { margin:20px 0 8px; }
+@media print { .certificate-page :is(.site-header,.site-footer,.certificate-actions,small[role=status]) { display:none; } .certificate-sheet { width:100%; margin:0; padding:20px; } }

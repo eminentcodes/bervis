@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const artifact = JSON.parse(await readFile(new URL('../src/generated/invoice-registry.json', import.meta.url), 'utf8'));
+const artifact = JSON.parse(await readFile(new URL(process.argv.includes('--ledger') ? '../src/generated/bervis-invoices.json' : '../src/generated/invoice-registry.json', import.meta.url), 'utf8'));
 async function read(method, params) {
   const response = await fetch('https://evm-testnet.qore.host', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error(`Diana RPC HTTP ${response.status}`);

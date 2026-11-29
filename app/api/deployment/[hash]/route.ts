@@ -1,4 +1,4 @@
-import artifact from '../../../../src/generated/invoice-registry.json';
+import artifact from '../../../../src/generated/bervis-invoices.json';
 import { attestDeployment, evmHash, type Rpc } from '../../../../src/registry';
 
 const readDiana: Rpc = async (method, params) => {
