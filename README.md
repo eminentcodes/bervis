@@ -61,3 +61,7 @@ The public Diana EVM returned the expected 428-byte runtime in a read-only simul
 ### If Diana cannot be reached
 
 Open the same draft or invoice and select **Check Diana**. This only reads; it never signs or pays. If QoreX shows a submitted transaction, keep its hash and do not repeat it. A timeout means the status is unknown, not unpaid. The server reads the chain ID, the deployed bytecode, and the invoice state at a pinned block. On a transport outage Bervis can repeat those same public reads through QoreX without requesting accounts. If both readers fail, checkout stops. For deployments with another trusted Diana EVM HTTPS endpoint, set the server-only `DIANA_EVM_RPC_URL`. Do not put credentials in the client or use a different network.
+
+## License
+
+Bervis is licensed under the [MIT License](LICENSE).
