@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Check, CircleDot, Copy, FileText, GitBranch, Landmark, Link2, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import { formatQor, invoiceRef, payerIssue, shareUrl, type RecordBundle } from './protocol.ts';
-import type { Inspection, Receipt } from './receipts.ts';
+import { readbackLabel, type Inspection, type Receipt } from './receipts.ts';
 
 const EXPLORER = 'https://explore.qore.network/tx/';
 
@@ -45,13 +45,13 @@ export function InvoiceDetail({ record, outcome, wallet, fileMatch, busy, checkF
   const signed = invoice.mode === 'signed';
   const canPay = !signed || Boolean(outcome.issuance);
   const paid = Boolean(outcome.payment);
-  const status = paid ? 'Paid' : outcome.error ? 'Not verified' : record.payment ? 'Submitted · checking Diana' : !canPay ? (record.issuance ? 'Checking signed terms' : 'Draft · not signed') : 'Awaiting payment';
+  const status = paid ? 'Paid' : outcome.error ? readbackLabel(outcome.problem) : record.payment ? 'Submitted · checking Diana' : !canPay ? (record.issuance ? 'Checking signed terms' : 'Draft · not signed') : 'Awaiting payment';
 
   return <section className='detail' aria-label='Invoice details'>
     <article className='surface paper'>
       <div className='paper-head'>
         <div><div className='kicker'>{invoiceRef(invoice)} <span>/</span> REVISION {String(invoice.revision).padStart(2, '0')}</div><h2>{invoice.title}</h2></div>
-        <span className={`status ${paid ? 'complete' : ''} ${outcome.error ? 'invalid' : ''}`}><CircleDot size={13} /><span role='status'>{status}</span></span>
+        <span className={`status ${paid ? 'complete' : ''} ${outcome.problem === 'mismatch' ? 'invalid' : ''}`}><CircleDot size={13} /><span role='status'>{status}</span></span>
       </div>
       <div className='paper-body'>
         <div className='terms'><div className='kicker'>{paid ? 'Amount paid' : 'Invoice amount'}</div><div className='amount'>{formatQor(invoice.amount)} <span>QOR</span></div><div className='muted'>Testnet funds only</div></div>

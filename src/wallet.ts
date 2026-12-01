@@ -2,6 +2,29 @@ import { getQorexNative, qorexSignAndBroadcast } from '@qorechain/qorex-types';
 import { address, CHAIN_ID, DENOM, MSG_SEND, normalizeHash, type Transfer } from './protocol.ts';
 import { watchWallet, type Discovery } from './wallet-discovery.ts';
 
+const sessionKey = 'bervis:qorex:reconnect';
+
+export function remembersWallet(): boolean {
+  try { return window.localStorage.getItem(sessionKey) === '1'; } catch { return false; }
+}
+
+export function rememberWallet(connected: boolean) {
+  try {
+    if (connected) window.localStorage.setItem(sessionKey, '1');
+    else window.localStorage.removeItem(sessionKey);
+  } catch {}
+}
+
+export async function restoreWallet(): Promise<string> {
+  const provider = getQorexNative();
+  if (!provider || typeof provider.signAndBroadcast !== 'function') throw new Error('QoreX Native signing is unavailable.');
+  if (typeof provider.listAccounts !== 'function') return activeWallet();
+  const { accounts, activeIndex } = await provider.listAccounts();
+  const account = accounts.find(candidate => candidate.index === activeIndex);
+  if (!account) throw new Error('No active QoreX account.');
+  return address(account.address);
+}
+
 export async function activeWallet(): Promise<string> {
   const provider = getQorexNative();
   if (!provider) throw new Error('QoreX Native is not available in this browser.');

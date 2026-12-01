@@ -46,7 +46,7 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
-  return <footer className='site-footer'><Brand /><span>Built for QoreChain Diana testnet</span><Link href='/docs'>Documentation ↗</Link></footer>;
+  return <footer className='site-footer'><Brand /><span>Built for QoreChain Diana testnet</span><nav aria-label='Footer'><Link href='/contract'>Invoice contract</Link><Link href='/docs'>Documentation</Link></nav></footer>;
 }
 
 export function LiveNetwork({ address }: { address?: string }) {

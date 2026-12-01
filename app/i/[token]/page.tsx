@@ -10,7 +10,7 @@ export const metadata = { title: 'Shared invoice', robots: { index: false, follo
 
 export default async function SharedPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const record = findShare(token);
+  const record = await findShare(token);
   if (!record) notFound();
   if (!record.payment) return <OpenShare record={record} token={token} />;
   return <div className='public-site certificate-page'><SiteHeader/><PaymentCertificate shared={record}/><SiteFooter/></div>;

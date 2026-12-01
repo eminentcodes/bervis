@@ -9,6 +9,7 @@
 .doc-links,.wallet-options { display:flex; align-items:center; gap:22px; }
 .site-footer a:not(.wordmark) { text-decoration:none; font-size:13px; font-weight:600; }
 .site-footer a:hover { text-decoration:underline; text-underline-offset:4px; }
+.site-footer nav { display:flex; flex-wrap:wrap; gap:10px 22px; }
 .outline-link,.solid-link,.menu-toggle { display:inline-flex; align-items:center; justify-content:center; gap:10px; border:1px solid #29221f; color:inherit; border-radius:4px; text-decoration:none; font-weight:650; background:transparent; }
 .outline-link { font-size:12px; padding:9px 14px; }
 .solid-link { min-height:44px; padding:0 21px; background:#221c19; color:#fffefa; font-size:14px; transition:background .2s; }
@@ -69,6 +70,8 @@
 .site-footer>span { font:11px var(--mono); color:#6b615b; }
 .doc-wrap { max-width:1220px; margin:auto; padding:52px clamp(22px,6vw,84px) 80px; }
 .doc-intro h1 { font-size:clamp(40px,6vw,80px); letter-spacing:-.07em; font-weight:550; margin:12px 0; }
+.contract-intro h1 { font-size:clamp(30px,4vw,46px); letter-spacing:-.045em; }
+.contract-intro p { margin-top:12px; font-size:16px; }
 .doc-grid { display:grid; grid-template-columns:minmax(175px,1fr) minmax(0,3fr); gap:6vw; margin-top:46px; border-top:1px solid var(--line); }
 .doc-index { display:flex; flex-direction:column; align-self:start; gap:13px; padding-block:30px; position:sticky; top:calc(var(--masthead) + 12px); }
 .doc-index a { font-size:13px; text-decoration:none; }.doc-index a:hover { text-decoration:underline; }.doc-index a span { font:10px var(--mono); color:#864a34; margin-right:6px; }

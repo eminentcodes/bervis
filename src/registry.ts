@@ -3,6 +3,7 @@ export const evmHash = /^0x[0-9a-f]{64}$/i;
 export const evmAddress = /^0x[0-9a-f]{40}$/i;
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 export type RegistryProof = { chainId: 9800; address: string; deployer: string; transaction: string; block: string };
+export class DeploymentMismatch extends Error {}
 
 function fields(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
@@ -16,11 +17,11 @@ export async function attestDeployment(rpc: Rpc, hash: string, artifact: { creat
   const receipt = fields(raw);
   const address = String(receipt.contractAddress);
   const deployer = String(receipt.from);
-  if (String(receipt.transactionHash).toLowerCase() !== hash.toLowerCase() || receipt.status !== '0x1' || receipt.to !== null || !evmAddress.test(address) || !evmAddress.test(deployer) || !/^0x[1-9a-f][0-9a-f]*$/i.test(String(receipt.blockNumber))) throw new Error('Not a successful contract creation on Diana.');
+  if (String(receipt.transactionHash).toLowerCase() !== hash.toLowerCase() || receipt.status !== '0x1' || receipt.to !== null || !evmAddress.test(address) || !evmAddress.test(deployer) || !/^0x[1-9a-f][0-9a-f]*$/i.test(String(receipt.blockNumber))) throw new DeploymentMismatch('Not a successful contract creation on Diana.');
   const [rawTx, code] = await Promise.all([rpc('eth_getTransactionByHash', [hash]), rpc('eth_getCode', [address, 'latest'])]);
   const tx = fields(rawTx);
   if (String(tx.hash).toLowerCase() !== hash.toLowerCase() || !evmHash.test(String(receipt.blockHash)) || String(tx.blockHash).toLowerCase() !== String(receipt.blockHash).toLowerCase() || String(tx.blockNumber).toLowerCase() !== String(receipt.blockNumber).toLowerCase()) throw new Error('Diana returned inconsistent transaction and receipt details. Check this ID again.');
-  if (tx.to !== null || String(tx.from).toLowerCase() !== deployer.toLowerCase() || String(tx.input).toLowerCase() !== artifact.creation || String(code).toLowerCase() !== artifact.runtime) throw new Error('The deployed bytecode does not match this contract build.');
+  if (tx.to !== null || String(tx.from).toLowerCase() !== deployer.toLowerCase() || String(tx.input).toLowerCase() !== artifact.creation || String(code).toLowerCase() !== artifact.runtime) throw new DeploymentMismatch('The deployed bytecode does not match this contract build.');
   return { chainId: 9800, address, deployer, transaction: hash.toLowerCase(), block: BigInt(String(receipt.blockNumber)).toString() };
 }
 

@@ -10,6 +10,7 @@ import { shortPath } from '../src/short-share.ts';
 import { invoiceDigest, issuerTransfer, parseBundle, paymentTransfer } from '../src/protocol.ts';
 import { chainReceipt } from './fixtures/chain-receipt.mjs';
 
+delete process.env.DATABASE_URL;
 process.env.BERVIS_SHARE_DB = join(mkdtempSync(join(tmpdir(),'bervis-links-')), 'shares.sqlite');
 const wallet = value => bech32.encode('qor', bech32.toWords(new Uint8Array(20).fill(value)));
 const issued = parseBundle({ invoice: { id: 'aa'.repeat(16), mode: 'signed', revision: 1, title: 'Delivery', payee: wallet(1), amount: '1000000' }, issuance: 'BB'.repeat(32) });
@@ -21,15 +22,26 @@ const payment = chainReceipt(paid.payment, transfer, '101');
 const read = async hash => hash === issued.issuance ? issue : payment;
 
 test('one unguessable link per signed revision; sharing an unpaid copy cannot erase its receipt', async () => {
-  const token = saveVerifiedShare(await verifyShare(issued, read));
+  const token = await saveVerifiedShare(await verifyShare(issued, read));
   assert.match(token,/^[A-Za-z0-9_-]{22}$/);
-  assert.deepEqual(findShare(token), issued);
-  assert.equal(saveVerifiedShare(await verifyShare(paid, read)),token);
-  assert.equal(saveVerifiedShare(issued),token);
-  assert.deepEqual(findShare(token),paid);
-  assert.throws(() => saveVerifiedShare({...paid, payment:'DD'.repeat(32)}));
-  assert.deepEqual(findShare(token),paid);
-  assert.equal(findShare('missing'),undefined);
+  assert.deepEqual(await findShare(token), issued);
+  assert.equal(await saveVerifiedShare(await verifyShare(paid, read)),token);
+  assert.equal(await saveVerifiedShare(issued),token);
+  assert.deepEqual(await findShare(token),paid);
+  await assert.rejects(saveVerifiedShare({...paid, payment:'DD'.repeat(32)}));
+  assert.deepEqual(await findShare(token),paid);
+  assert.equal(await findShare('missing'),undefined);
+});
+
+test('serverless hosting does not fall back to a local SQLite file', async (context) => {
+  const previous = process.env.VERCEL;
+  process.env.VERCEL = '1';
+  context.after(() => {
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  });
+  await assert.rejects(saveVerifiedShare(issued), /persistent DATABASE_URL/);
+  await assert.rejects(findShare('x'.repeat(22)), /persistent DATABASE_URL/);
 });
 
 test('draft, altered title, unconfirmed payment and earlier payment cannot be published', async () => {

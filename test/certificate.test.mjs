@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bech32 } from '@scure/base';
 import { invoiceDigest, issuerTransfer, parseBundle, paymentTransfer, shareUrl, readShare } from '../src/protocol.ts';
-import { inspect, verifyIssuance, verifyReceipt } from '../src/receipts.ts';
+import { inspect, mergeInspection, readbackLabel, verifyIssuance, verifyReceipt } from '../src/receipts.ts';
 import { importRecord } from '../src/invoiceState.ts';
 import { chainReceipt } from './fixtures/chain-receipt.mjs';
 
@@ -16,6 +16,26 @@ const pay = paymentTransfer(invoice, digest, wallet(2), issuance);
 const issuerTx = chainReceipt(issuance, issue, '510');
 const payerTx = chainReceipt(payment, pay, '511');
 const record = parseBundle({ invoice, issuance, payment });
+
+test('a Diana outage does not erase verified proof, while a mismatch does', async context => {
+  let status = 200;
+  context.mock.method(globalThis, 'fetch', async url => status === 200 ? Response.json(url.endsWith(issuance) ? issuerTx : payerTx) : new Response(null, { status }));
+  const verified = await inspect(record, undefined, false);
+  assert.equal(verified.payment.hash, payment);
+  status = 502;
+  const outage = await inspect(record, undefined, false);
+  assert.equal(readbackLabel(outage.problem), 'Diana unavailable');
+  assert.equal(mergeInspection(verified, outage, true), verified);
+  assert.equal(mergeInspection(undefined, outage, true).payment, undefined);
+  status = 404;
+  const pending = await inspect(record, undefined, false);
+  assert.equal(readbackLabel(pending.problem), 'Waiting for Diana');
+  assert.equal(mergeInspection(verified, pending, true), verified);
+  status = 200;
+  const mismatch = await inspect({ ...record, invoice: { ...invoice, title: 'Different terms' } }, undefined, false);
+  assert.equal(readbackLabel(mismatch.problem), 'Not verified');
+  assert.equal(mergeInspection(verified, mismatch, true).payment, undefined);
+});
 
 test('issuer signature and payer signature serve different purposes', () => {
   assert.equal(verifyIssuance(issuerTx, issuance, issue).signer, invoice.payee);

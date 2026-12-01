@@ -2,6 +2,8 @@ import { dianaGet } from '../../../src/diana-server';
 import { findShare, saveVerifiedShare } from '../../../src/share-store';
 import { verifyShare } from '../../../src/share-verify';
 
+export const maxDuration = 40;
+
 class ReadUnavailable extends Error {}
 
 export async function POST(request: Request) {
@@ -30,13 +32,13 @@ export async function POST(request: Request) {
   } catch (error) {
     return Response.json({ error: error instanceof ReadUnavailable ? 'Diana could not confirm the transaction yet. Try the link again later; do not pay again.' : 'The invoice or payment does not match its signed transaction.' }, { status: error instanceof ReadUnavailable ? 503 : 422 });
   }
-  try { return Response.json({ path: `/i/${saveVerifiedShare(verified)}` }, { headers: { 'Cache-Control': 'no-store' } }); }
-  catch { return Response.json({ error: 'Could not save this short link. You can still use the portable link.' }, { status: 503 }); }
+  try { return Response.json({ path: `/i/${await saveVerifiedShare(verified)}` }, { headers: { 'Cache-Control': 'no-store' } }); }
+  catch { return Response.json({ error: 'Could not save the short link. Try again in a moment.' }, { status: 503 }); }
 }
 
 export async function GET(request: Request) {
   try {
-    const record = findShare(new URL(request.url).searchParams.get('token') ?? '');
+    const record = await findShare(new URL(request.url).searchParams.get('token') ?? '');
     if (!record) return new Response(null, { status: 404 });
     return Response.json({ issuance: record.issuance, payment: record.payment ?? null }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch { return new Response(null, { status: 503 }); }

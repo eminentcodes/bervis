@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { bech32 } from '@scure/base';
-import { broadcast, connectWallet } from '../src/wallet.ts';
+import { broadcast, connectWallet, rememberWallet, remembersWallet, restoreWallet } from '../src/wallet.ts';
 import { CHAIN_ID, MSG_SEND } from '../src/protocol.ts';
 import { watchWallet } from '../src/wallet-discovery.ts';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -9,6 +9,30 @@ import { setTimeout as delay } from 'node:timers/promises';
 const payer = bech32.encode('qor', bech32.toWords(new Uint8Array(20).fill(4)));
 const treasury = bech32.encode('qor', bech32.toWords(new Uint8Array(20).fill(5)));
 const transfer = { from: payer, to: treasury, amount: '1', memo: `qp:v1:direct:${'ab'.repeat(32)}` };
+
+test('remembering a connection stores only opt-in and disconnect clears it', context => {
+  const storage = new Map();
+  globalThis.window = { localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage), removeItem: storage.delete.bind(storage) } };
+  context.after(() => { delete globalThis.window; });
+  assert.equal(remembersWallet(), false);
+  rememberWallet(true);
+  assert.deepEqual([...storage.values()], ['1']);
+  assert.equal(remembersWallet(), true);
+  rememberWallet(false);
+  assert.equal(remembersWallet(), false);
+});
+
+test('restore reads the active authorized account without connecting or signing', async context => {
+  const native = {
+    enable: assert.fail, getKey: assert.fail, signDirect: assert.fail, signAndBroadcast: assert.fail,
+    listAccounts: async () => ({ activeIndex: 3, accounts: [{ index: 0, address: treasury }, { index: 3, address: payer }] }),
+  };
+  globalThis.window = Object.assign(new EventTarget(), { qorex: { native } });
+  context.after(() => { delete globalThis.window; });
+  assert.equal(await restoreWallet(), payer);
+  native.listAccounts = async () => { throw new Error('Site not connected'); };
+  await assert.rejects(restoreWallet(), /Site not connected/);
+});
 
 test('a late-injected Native wallet is detected without requesting account access', async context => {
   const browser = new EventTarget();

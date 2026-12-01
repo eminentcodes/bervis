@@ -23,9 +23,9 @@ Native transfers do not call the Solidity contract or prevent a second payment f
 
 ## Invoice links
 
-In **Share invoice**, choose **Create short link**. A URL like `/i/<random-token>` points to one signed revision; anyone with it can view the terms. Bervis checks the issuer transaction on Diana before saving the terms on this server. When a client pays through the short link and the app verifies and saves the payment, reopening the same link shows the receipt. If the client paid from a portable link, use **Share receipt → Get receipt link** to attach the verified payment. A missing receipt never means it is safe to send again.
+In **Share invoice**, choose **Create short link**. A URL like `/i/<random-token>` points to one signed revision; anyone with it can view the terms. Bervis checks the issuer transaction on Diana before saving the terms. When a client pays through the short link and the app verifies and saves the payment, the same link shows a printable receipt. To attach a payment from an older link, use **Share receipt → Create short link**. A missing receipt never means it is safe to send again.
 
-Short links use Node 22.13+ and SQLite. On a single persistent host they live in `.bervis/shared.sqlite` by default. Set `BERVIS_SHARE_DB` to an absolute path on a persistent volume in production, and back it up. Do not deploy this store on an ephemeral or unshared filesystem; on serverless hosts use portable links until a shared durable database is configured. A localhost URL works only on the computer running Bervis. For other people to open a short link, create it on the public HTTPS deployment. Portable links still carry their terms in the fragment without publishing them to the short-link store.
+Short links use SQLite on a local or single persistent host and Neon Postgres on Vercel. Local short links live in `.bervis/shared.sqlite` by default; `BERVIS_SHARE_DB` can point to another persistent file. Portable links carry their terms in the fragment and need no database. Create links from the public deployment to share them with other people; localhost links and SQLite rows do not migrate automatically.
 
 ## Checks and Deployment
 
@@ -36,21 +36,28 @@ npm.cmd run build
 
 Run `npm.cmd start` after building. In a second terminal run `npm.cmd run check:browser` to exercise the landing, invoice, documentation and deployment pages, including mobile navigation, invoice creation and the missing-wallet state. Set `SMOKE_URL` if using a different port and `BROWSER_PATH` if Chromium is outside the default Playwright cache. Test fixtures stay in the test suite. These checks never send funds or stand in for signing with a real extension.
 
-The app started from `create-qorechain-dapp@0.14.0` (`fullstack-web`, Diana) and now runs on the Next.js App Router. The CLI is pinned as a development dependency. To reproduce the starter for comparison, run `npm run scaffold:qorechain -- .cache/qorechain-reference` after `npm ci`. Use a new or empty directory. This generates the Vite template separately without overwriting Bervis or installing the template’s dependencies.
+The app started from `create-qorechain-dapp@0.14.0` (`fullstack-web`, Diana) and now runs on the Next.js App Router. The official Vite starter is included in [`examples/qorechain-starter`](examples/qorechain-starter). It is a standalone reference, not part of the Bervis build. To regenerate it for comparison, run `npm run scaffold:qorechain -- .cache/qorechain-reference` after `npm ci`. Choose a new or empty directory. The command writes a Diana testnet `.env` for the generated copy without touching Bervis or installing the example’s dependencies.
 
 Bervis uses the host's [QoreX Native signing path](https://github.com/qorechain/build-before-qday/tree/main/workshop-1/03-hybrid-inspector). Same-origin route handlers read `/api/network`, `/api/network?address=<qor1 address>` and `/api/tx/<hash>` from the public Diana LCD. They require outbound HTTPS to `api-testnet.qore.host`, not a secret or a backend wallet. Network failure is shown as unavailable rather than as a zero balance or a successful payment.
 
-To host: use the repository root (`.`), the Next.js preset, Node 22, `npm ci` and `npm run build`. Serve over HTTPS. Static export alone cannot serve the API routes. After publishing, check `/api/network` for `qorechain-diana`, connect the funded client wallet in QoreX and pay a project invoice. Keep the receipt link and transaction ID as submission evidence.
+## Deploy to Vercel
 
-The frontend runs locally; the settlement contract and Native payment evidence are live on Diana. Confirm the organizer's deployment requirement before submitting. The app doesn't hold funds, establish wallet owners' identities, or prevent transfers outside its own checkout. Invoice details are visible to anyone with the link. Local records are not a shared accounting database: pass along the most recent proof link, and confirm whether the client has already paid before sending from a different browser.
+1. In Vercel, import `eminentcodes/bervis` from GitHub. Choose the **Next.js** preset, use the repository root (`.`), and select **Node.js 22.x**. Set the install command to `npm ci` and the build command to `npm run build`. Leave the output directory at its default; don't use a static export or the Vite starter folder. You do not need `vercel.json` for this setup.
+2. Create a Neon Postgres database through the Vercel Marketplace or in Neon. In Neon's SQL Editor, select the database and branch you will use for production, then run [`db/share-links.sql`](db/share-links.sql) once. This creates the table for short invoice links and their settled receipts.
+3. In Vercel, set the server-side `DATABASE_URL` to that Neon's connection string for **Production**. If the integration already added the variable, check that it points to the branch and database in step 2. Do not use a `NEXT_PUBLIC_` prefix or set `BERVIS_SHARE_DB` on Vercel. Deploy or redeploy after saving the variable. Short links require this database on Vercel.
+4. On the public HTTPS deployment, open `/api/network` and check that it reports `qorechain-diana`. Then use a funded QoreX testnet wallet to create an invoice, generate a short link, and open it from a second browser. After payment with a separate testnet wallet, verify that the original short link opens the receipt. Check the link from a signed-out browser before adding the domain to the submission.
+
+The app uses public Diana endpoints. It does not need a private key, an RPC API key, a new contract deployment, or an Ethereum account for native invoices. Old localhost short links are not available on Vercel. Recreate the link from a portable invoice or receipt on the deployed domain; don't pay an existing invoice again just to move its receipt.
+
+The settlement contract and Native payment evidence are already live on Diana. Confirm the organizer's deployment requirement before submitting. The app doesn't hold funds, establish wallet owners' identities, or prevent transfers outside its own checkout. Invoice details are visible to anyone with the link. Local records are not a shared accounting database: pass along the most recent proof link, and confirm whether the client has already paid before sending from a different browser.
 
 ## Verified Diana deployment
 
-Contract `0xe7dec1977fa8f97883383153925ea15fb5f33255` in block `10941208`; transaction `0xffff40228a84b946334581e3d84156090798cef25cb544cbd598113a64b82eb8`. `/deploy` verifies this public deployment by default. Existing `/app/contract#bill=…` links can read settlement from another browser. **New invoice** opens the native editor at `/app?panel=new`.
+Contract `0xe7dec1977fa8f97883383153925ea15fb5f33255` in block `10941208`; transaction `0xffff40228a84b946334581e3d84156090798cef25cb544cbd598113a64b82eb8`. `/contract` verifies this public deployment by default. Existing `/app/contract#bill=…` links can read settlement from another browser. **New invoice** opens the native editor at `/app?panel=new`.
 
-## Deploy the invoice contract on Diana
+## Check the invoice contract on Diana
 
-`/deploy` prepares the compiled `BervisInvoices` contract for QoreX on Diana EVM (9800). The deployer registers its PQC key and opens an EVM authorization window if required. After submission, keep the transaction ID and select **Verify deployment** rather than submitting again. The verifier compares both creation and runtime bytecode. `NEXT_PUBLIC_DIANA_INVOICES_DEPLOY_TX` selects a public deployment by transaction hash at build time. `node scripts/registry-preflight.mjs --ledger` simulates creation without sending funds.
+`/contract` checks the `BervisInvoices` deployment on Diana EVM (9800) as soon as the page opens. It compares the creation transaction and deployed bytecode without connecting a wallet. `NEXT_PUBLIC_DIANA_INVOICES_DEPLOY_TX` selects the transaction at build time. `node scripts/registry-preflight.mjs --ledger` simulates creation without sending funds.
 
 The key is the issuer address plus the invoice ID. `issue` opens the first revision. `revise` and `cancel` require the issuer and current open revision. `pay` requires the exact digest, revision, and amount in EVM base units, forwards payment to the issuer, and records the payer and block in one transaction. A failed payout rolls everything back. Native receipts are not migrated. An EVM authorization window is not proof of two signatures on each EVM transaction.
 
@@ -66,4 +73,4 @@ Open the same draft or invoice and select **Check Diana**. This only reads; it n
 
 ## License
 
-Bervis is licensed under the [MIT License](LICENSE).
+Bervis is licensed under the [MIT License](LICENSE). The QoreChain starter example is distributed separately under the [Apache License 2.0](examples/qorechain-starter/LICENSE).

@@ -235,8 +235,15 @@ try {
   await checkFile('approved work');
   await wait(`document.body.innerText.includes('File matches')`);
   await click('Share invoice');
-  const link = await run(`document.querySelector('.tool-page textarea')?.value`);
-  assert(link?.includes('#invoice='));
+  await wait(`document.querySelector('.tool-page')?.textContent.includes('Create short link')`);
+  assert(!await run(`document.querySelector('.tool-page')?.textContent.includes('Portable link')`));
+  const testShortPath = '/i/abcdefghijk123456789AB';
+  await run(`(() => {const previous=window.fetch; window.fetch=(url,opts)=>url==='/api/share' && opts?.method==='POST'?Promise.resolve(Response.json({path:${JSON.stringify(testShortPath)}})):previous(url,opts); window.restoreShareFetch=()=>{window.fetch=previous;};})()`);
+  await click('Create short link');
+  await wait(`document.querySelector('.tool-page input[readonly]')?.value===${JSON.stringify(new URL(testShortPath,baseUrl).href)}`);
+  assert.equal(await run(`document.querySelectorAll('.tool-page input[readonly]').length`),1);
+  await run(`window.restoreShareFetch(); localStorage.removeItem(${JSON.stringify(`bervis:shared:${issuerHash}`)});`);
+  const link = shareUrl({invoice: draft, issuance: issuerHash},new URL('/app',baseUrl).href);
   await click('Back');
   await click('New revision');
   await wait(`!!document.querySelector('.tool-page input[name=title]')`);
@@ -364,25 +371,41 @@ try {
   await click('Verify on Diana');
   await wait(`document.querySelector('.proof-status')?.textContent==='Verified · Block 401'`);
   assert.equal(await run(`document.querySelector('.payment-entry a[href*=receipt]').href`),certificate);
+  await run(`(() => {const previous=window.fetch; window.fetch=(url,opts)=>url===${JSON.stringify('/api/tx/'+hash)}?Promise.resolve(new Response(null,{status:502})):previous(url,opts);})()`);
+  await click('Check again');
+  await wait(`document.querySelector('.proof-status')?.textContent==='Verified · Block 401'`);
+  assert.equal(await run(`document.querySelector('.payment-entry a[href*=receipt]').href`),certificate);
   assert(await run('document.documentElement.scrollWidth <= innerWidth'),'Mobile payment ID fits');
   await capture('mobile-payment-log');
   await navigate(certificate); await wait(`document.querySelector('.certificate-status')?.textContent.includes('Both signatures verified')`);
   assert.equal(await run(`typeof window.qorex`),'undefined');
   assert.equal(await run(`document.querySelector('h1').textContent`),'Payment receipt');
+  assert.equal(await run(`document.querySelector('.receipt-stamp strong').textContent`),'VERIFIED');
+  assert(await run(`document.documentElement.scrollWidth <= innerWidth`),'Printable receipt fits mobile');
   await navigate(certificate.replace('/receipt#','/certificate#'));
   await wait(`document.querySelector('.certificate-status')?.textContent.includes('Both signatures verified') && document.title==='Payment receipt | Bervis'`);
   await capture('receipt-test-fixture');
   const altered = readShare(certificate); altered.invoice.title = 'A different bill for the same amount';
   await navigate(shareUrl(altered,certificate)); await wait(`document.querySelector('.certificate-sheet h2')?.textContent==='Not verified'`);
   assert.equal(await run(`!!document.querySelector('.certificate-status')`),false);
+  assert.equal(await run(`!!document.querySelector('.receipt-stamp')`),false);
   await checkContractBrowser({baseUrl,command,run,click,wait,navigate,capture});
-  for (const route of ['/', '/deploy', '/docs']) {
+  const oldContractRoute = await fetch(new URL('/deploy?tx=example',baseUrl), { redirect: 'manual' });
+  assert.equal(oldContractRoute.status,308);
+  assert.equal(oldContractRoute.headers.get('location'),'/contract?tx=example');
+  for (const route of ['/', '/contract', '/docs']) {
     await navigate(new URL(route, baseUrl).href);
     await wait(`document.readyState==='complete' && !!document.querySelector('.site-header')`);
-    await checkBrand(({ '/': 'Bervis — Get paid for your work', '/deploy': 'Diana deployment | Bervis', '/docs': 'Documentation | Bervis' })[route]);
+    await checkBrand(({ '/': 'Bervis — Get paid for your work', '/contract': 'Invoice contract | Bervis', '/docs': 'Documentation | Bervis' })[route]);
+    assert(await run(`!!document.querySelector('.site-footer a[href="/contract"]')`));
+    if (route === '/contract') {
+      assert(!await run(`document.querySelector('.registry-panel input') || document.querySelector('.registry-panel')?.textContent.includes('Deploy with QoreX')`));
+      assert(!await run(`document.querySelector('.registry-panel a[href*=faucet]')`));
+    }
     assert(await run('document.documentElement.scrollWidth <= window.innerWidth'), `Mobile overflow at ${route}`);
     assert(!/workspace/i.test(await run(`document.title + ' ' + document.body.innerText`)));
     if (route === '/') {
+      assert.equal(await run(`document.querySelector('.hero-copy a[href="/app"]').textContent.trim()`),'Launch app');
       assert(await run(`Array.from(document.querySelectorAll('.payment-diagram li span')).every(label => { const rect = label.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && rect.height > 0; })`), 'Mobile hero captions fit the viewport');
       await capture('mobile-payment-flow');
       assert.notEqual(await scrollScene(.05),await scrollScene(.4),'Mobile signature drawing follows scroll');
@@ -396,6 +419,29 @@ try {
   await wait(`document.querySelector('.menu-toggle').getAttribute('aria-expanded')==='false' && document.activeElement.matches('.menu-toggle')`);
   await run(`document.querySelector('.menu-toggle').click();document.querySelector('#site-nav a[href*=faq]').click()`);
   await wait(`location.pathname==='/' && location.hash==='#faq' && document.querySelector('.menu-toggle').getAttribute('aria-expanded')==='false'`);
+  await run(`localStorage.removeItem('bervis:qorex:reconnect'); sessionStorage.removeItem('walletTestApprovals');`);
+  await command('Page.addScriptToEvaluateOnNewDocument', {source: `
+    window.qorex={native:{
+      enable:async()=>sessionStorage.setItem('walletTestApprovals',String(Number(sessionStorage.getItem('walletTestApprovals'))+1)),
+      getKey:async()=>({bech32Address:${JSON.stringify(addresses[0])}}),
+      listAccounts:async()=>({activeIndex:0,accounts:[{index:0,address:${JSON.stringify(addresses[0])}}]}),
+      signDirect:()=>{throw Error('Must not sign during reconnection');},
+      signAndBroadcast:async()=>{throw Error('Must not sign during reconnection');}
+    }};
+  `});
+  await navigate(new URL('/app',baseUrl).href);
+  await wait(`document.querySelector('.provider-hint')?.textContent==='QoreX detected'`);
+  await click('Connect QoreX');
+  await wait(`!!document.querySelector('dialog[open] .account-line code')`);
+  await navigate(new URL('/docs',baseUrl).href);
+  await navigate(new URL('/app',baseUrl).href);
+  await wait(`document.querySelector('.provider-hint')?.textContent==='Connected'`);
+  assert.equal(await run(`sessionStorage.getItem('walletTestApprovals')`),'1');
+  await run(`document.querySelector('.wallet-trigger button').click()`);
+  await click('Disconnect');
+  await navigate(new URL('/app',baseUrl).href);
+  await wait(`document.querySelector('.wallet-trigger button')?.textContent==='Connect QoreX'`);
+  assert.equal(await run(`localStorage.getItem('bervis:qorex:reconnect')`),null);
   console.log('Browser checks passed: landing, docs, mobile navigation, wallet detection, draft creation, revisions, file checks, share import, proof recovery and a test-only pending-to-verified receipt. Checkout used an isolated test wallet. No funds were sent.');
   }
 } finally {

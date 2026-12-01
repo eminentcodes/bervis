@@ -2,6 +2,7 @@
   "name": "bervis",
   "version": "0.0.0",
   "private": true,
+  "engines": { "node": "22.x" },
   "type": "module",
   "description": "Send and pay client invoices on QoreChain Diana.",
   "scripts": {
@@ -19,6 +20,7 @@
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
     "@fontsource/ibm-plex-mono": "5.3.0",
+    "@neondatabase/serverless": "1.2.2",
     "@qorechain/qorex-types": "0.1.0",
     "@scure/base": "^1.2.6",
     "lucide-react": "^0.577.0",

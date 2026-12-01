@@ -11,23 +11,39 @@ export interface Inspection {
   payment?: Receipt;
   issuance?: Receipt;
   error?: string;
+  problem?: 'pending' | 'unavailable' | 'mismatch';
 }
 
-export async function inspect(record: RecordBundle, signal?: AbortSignal): Promise<Inspection> {
+class ReadbackError extends Error {
+  readonly problem: 'pending' | 'unavailable';
+  constructor(problem: 'pending' | 'unavailable', message: string) { super(message); this.problem = problem; }
+}
+
+export function mergeInspection(previous: Inspection | undefined, next: Inspection, hasPayment: boolean): Inspection {
+  if ((next.problem !== 'unavailable' && next.problem !== 'pending') || !previous) return next;
+  if (previous.payment || (previous.issuance && !hasPayment)) return previous;
+  return { ...next, issuance: next.issuance ?? previous.issuance };
+}
+
+export function readbackLabel(problem: Inspection['problem']): string {
+  return problem === 'unavailable' ? 'Diana unavailable' : problem === 'pending' ? 'Waiting for Diana' : 'Not verified';
+}
+
+export async function inspect(record: RecordBundle, signal?: AbortSignal, wait = true): Promise<Inspection> {
   if (!record.payment && !record.issuance) return {};
   let issuance: Receipt | undefined;
   try {
     const digest = await invoiceDigest(record.invoice);
     if (record.invoice.mode === 'signed') {
       if (!record.issuance) throw new Error('The issuer has not signed this revision.');
-      issuance = await fetchIssuance(record.issuance, issuerTransfer(record.invoice, digest), signal, true);
+      issuance = await fetchIssuance(record.issuance, issuerTransfer(record.invoice, digest), signal, wait);
     }
     if (!record.payment) return { issuance };
     const transfer = paymentTerms(record.invoice, digest, record.issuance);
-    const payment = await fetchReceipt(record.payment, transfer, signal, true);
+    const payment = await fetchReceipt(record.payment, transfer, signal, wait);
     if (issuance && BigInt(payment.height) < BigInt(issuance.height)) throw new Error('The payment predates the signed invoice terms.');
     return { issuance, payment };
-  } catch (failure) { return { issuance, error: failure instanceof Error ? failure.message : String(failure) }; }
+  } catch (failure) { return { issuance, problem: failure instanceof ReadbackError ? failure.problem : 'mismatch', error: failure instanceof Error ? failure.message : String(failure) }; }
 }
 
 function list(value: unknown): unknown[] {
@@ -98,12 +114,13 @@ export function fetchIssuance(hash: string, transfer: PaymentTerms, signal?: Abo
 
 async function fetchVerified(hash: string, transfer: PaymentTerms, verify: typeof verifyReceipt, signal?: AbortSignal, wait = false): Promise<Receipt> {
   const clean = normalizeHash(hash);
+  const unavailable = () => new ReadbackError('unavailable', 'Diana readback is unavailable. Check the same transaction again before resending.');
   for (let attempt = 0; attempt < (wait ? 10 : 1); attempt++) {
-    const timeout = AbortSignal.timeout(8000);
-    const response = await fetch(`/api/tx/${clean}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, cache: 'no-store' });
-    if (response.ok) return verify(await response.json(), clean, transfer);
-    if (response.status !== 404) throw new Error(`Diana readback is unavailable (HTTP ${response.status}).`);
+    const timeout = AbortSignal.timeout(17000);
+    const response = await fetch(`/api/tx/${clean}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, cache: 'no-store' }).catch(() => { throw unavailable(); });
+    if (response.ok) return verify(await response.json().catch(() => { throw unavailable(); }), clean, transfer);
+    if (response.status !== 404) throw unavailable();
     if (attempt < 9 && wait) await new Promise(resolve => setTimeout(resolve, 1800));
   }
-  throw new Error('Diana has not indexed this transaction. Check the same proof again before resending.');
+  throw new ReadbackError('pending', 'Diana has not indexed this transaction. Check the same proof again before resending.');
 }

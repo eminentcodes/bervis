@@ -1,5 +1,7 @@
 import { dianaGet } from '../../../../src/diana-server';
 
+export const maxDuration = 20;
+
 export async function GET(_request: Request, { params }: { params: Promise<{ hash: string }> }) {
   const { hash } = await params;
   if (!/^[0-9a-f]{64}$/i.test(hash)) return Response.json({ error: 'Invalid transaction ID.' }, { status: 400 });

@@ -17,10 +17,10 @@ export function knownShort(record: RecordBundle) {
 }
 
 export async function publishShort(record: RecordBundle) {
-  const response = await fetch('/api/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record), signal: AbortSignal.timeout(22000) });
+  const response = await fetch('/api/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record), signal: AbortSignal.timeout(40000) });
   const result = await response.json();
   const path = response.ok && typeof result.path === 'string' && shortPath(result.path, location.origin);
-  if (!path) throw Error(result.error || 'Short link unavailable. Use the portable link.');
+  if (!path) throw Error(result.error || 'Short link unavailable. Try again in a moment.');
   rememberShort(record, path);
   return new URL(path, location.origin).href;
 }

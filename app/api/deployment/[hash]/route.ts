@@ -1,5 +1,5 @@
 import artifact from '../../../../src/generated/bervis-invoices.json';
-import { attestDeployment, evmHash, type Rpc } from '../../../../src/registry';
+import { attestDeployment, DeploymentMismatch, evmHash, type Rpc } from '../../../../src/registry';
 
 const readDiana: Rpc = async (method, params) => {
   const response = await fetch('https://evm-testnet.qore.host', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), cache: 'no-store', signal: AbortSignal.timeout(9000) });
@@ -15,5 +15,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ has
   try {
     const proof = await attestDeployment(readDiana, hash, artifact);
     return proof ? Response.json(proof) : Response.json({ pending: true }, { status: 202 });
-  } catch (error) { return Response.json({ error: error instanceof Error ? error.message : 'Unable to verify deployment.' }, { status: 502 }); }
+  } catch (error) {
+    if (error instanceof DeploymentMismatch) return Response.json({ error: error.message }, { status: 422 });
+    return Response.json({ error: 'Diana could not return deployment evidence.' }, { status: 502 });
+  }
 }

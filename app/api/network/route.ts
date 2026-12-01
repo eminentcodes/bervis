@@ -1,6 +1,8 @@
 import { dianaGet } from '../../../src/diana-server';
 import { address, CHAIN_ID } from '../../../src/protocol';
 
+export const maxDuration = 20;
+
 export async function GET(request: Request) {
   let account = new URL(request.url).searchParams.get('address');
   if (account !== null) {

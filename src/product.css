@@ -58,3 +58,7 @@
 .registry-panel dl { display:grid; gap:10px; }
 .registry-panel dd { margin:3px 0 0; }
 .registry-panel dt { color:var(--muted); font-size:13px; }
+.contract-proof-status p { display:flex; align-items:center; gap:10px; margin:0; }
+.contract-spinner { flex:none; animation:contract-spin .9s linear infinite; }
+@keyframes contract-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .contract-spinner { animation:none; } }

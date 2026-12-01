@@ -163,6 +163,6 @@ export function ContractCheckout(){
       <button className='button quiet' disabled={busy} onClick={()=>setTick(value=>value+1)}>Check Diana</button></div>
       {pending&&<details className='bill-submission'><summary>Last submitted transaction</summary><code>{pending}</code></details>}
     </section>}
-    <footer className='bill-foot'>{paid?'This receipt confirms EVM settlement, not a separate Native hybrid signature on this payment.':'Issued and settled by the Bervis invoice contract.'} <Link href='/deploy'>Verify the contract <ArrowUpRight size={13} aria-hidden='true'/></Link></footer>
+    <footer className='bill-foot'>{paid?'This receipt confirms EVM settlement, not a separate Native hybrid signature on this payment.':'Issued and settled by the Bervis invoice contract.'} <Link href='/contract'>Verify the contract <ArrowUpRight size={13} aria-hidden='true'/></Link></footer>
   </main>;
 }

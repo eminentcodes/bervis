@@ -6,7 +6,7 @@ const DIANA_LCD = 'https://api-testnet.qore.host';
 export function dianaGet(path: string): Promise<Response> {
   if (!path.startsWith('/cosmos/')) throw new Error('Unexpected Diana API path.');
   return new Promise((resolve, reject) => {
-    const request = get(`${DIANA_LCD}${path}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(6500) }, incoming => {
+    const request = get(`${DIANA_LCD}${path}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }, incoming => {
       const status = incoming.statusCode ?? 502;
       if (status < 200 || status >= 300) {
         incoming.resume();

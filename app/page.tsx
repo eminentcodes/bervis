@@ -31,13 +31,13 @@ const topics = [
   { title: 'Payments & receipts', questions: [
     ['What does Paid prove?', 'Bervis matched a confirmed transfer to this invoice revision, including its amount and recipient. It does not prove that the client accepted the work.'],
     ['I already signed. Should I pay again?', 'No. Keep the transaction ID and use Check Diana. A network delay is not evidence that the payment failed.'],
-    ['Do I need a different link for the receipt?', 'Not with a short link. Reopen it once Bervis has attached the verified payment. If you use a portable link, share the updated receipt instead.'],
+    ['Do I need a different link for the receipt?', 'No. The short link opens the invoice first, then shows the receipt once Bervis verifies and saves the payment.'],
   ] },
 ];
 
 export default function HomePage() {
   return <div className='public-site'><SiteHeader /><LandingMotion>
-    <section className='hero' data-scroll-scene='hero'><div className='hero-glow' aria-hidden='true' /><div className='hero-copy'><HeroTitle /><p>Send one invoice link.<br className='wide-break' /> Your client pays in QoreX and shares a receipt you can verify.</p><Link className='solid-link' href='/app'>View invoices <ArrowRight size={17} /></Link></div><PaymentDiagram /></section>
+    <section className='hero' data-scroll-scene='hero'><div className='hero-glow' aria-hidden='true' /><div className='hero-copy'><HeroTitle /><p>Send one invoice link.<br className='wide-break' /> Your client pays in QoreX and shares a receipt you can verify.</p><Link className='solid-link' href='/app'>Launch app <ArrowRight size={17} /></Link></div><PaymentDiagram /></section>
     <HandoffSection /><SigningSection />
     <ReceiptSection />
     <section id='faq' className='site-section faq-section'>
