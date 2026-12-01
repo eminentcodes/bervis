@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Send and pay client invoices on QoreChain Diana.",
   "scripts": {
+    "scaffold:qorechain": "create-qorechain-dapp --template fullstack-web --network testnet --package-manager npm --yes --no-install",
     "registry:compile": "node scripts/compile-registry.mjs",
     "prebuild": "npm run registry:compile",
     "dev": "next dev --webpack",
@@ -35,6 +36,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "create-qorechain-dapp": "0.14.0",
     "solc": "0.8.28",
     "typescript": "^5.6.3"
   }
