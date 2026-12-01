@@ -12,7 +12,7 @@ function declined(err: unknown) { return typeof err === 'object' && err !== null
 const attemptKey=(item:ContractTerms)=>`bervis-contract-pending:${item.issuer}:${item.id}`;
 const reason=(err:unknown)=>typeof err==='string'?err:err&&typeof err==='object'&&'message' in err&&typeof err.message==='string'?err.message:'QoreX could not finish this action.';
 const newId=()=>'0x'+Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
-export function ContractCheckout(){
+export function ContractCheckout({ back, backLabel, onBusy }: { back?: () => void; backLabel?: string; onBusy?: (busy: boolean) => void } = {}){
   const [invoice,setInvoice]=useState<ContractTerms>();const [state,setState]=useState<ContractState>();const [match,setMatch]=useState(false);const [list,setList]=useState<ContractTerms[]>([]);
   const [account,setAccount]=useState('');const [editing,setEditing]=useState(false);const [invalid,setInvalid]=useState(false);const [busy,setBusy]=useState(false);const lock=useRef(false);const [draft,setDraft]=useState<Draft>();
   const [ready,setReady]=useState(false);
@@ -20,8 +20,13 @@ export function ContractCheckout(){
   const [error,setError]=useState('');const [networkError,setNetworkError]=useState('');const [notice,setNotice]=useState('');const [tick,setTick]=useState(0);const [pending,setPending]=useState('');
   useEffect(()=>{function restore(){setCopyFrom(undefined);setList(archive());setState(undefined);setMatch(false);setInvoice(undefined);setInvalid(false);setError('');setNetworkError('');setNotice('');setPending('');setEditing(false);
     setDraft(location.hash ? undefined : loadDraft());setReady(true);
-    if(!location.hash)return;try{const raw=new URLSearchParams(location.hash.slice(1)).get('bill');if(!raw||raw.length>4096)throw Error();const item=terms(JSON.parse(raw));setInvoice(item);try{setPending(localStorage.getItem(attemptKey(item))??'');}catch{}}catch{setInvalid(true);setError('Invalid invoice link. Ask the issuer for the original link.');}}
-    restore();window.addEventListener('hashchange',restore);return()=>window.removeEventListener('hashchange',restore);},[]);
+    if(!location.hash && !back)return;try{const raw=new URLSearchParams(location.hash.slice(1)).get('bill');if(!raw||raw.length>4096)throw Error();const item=terms(JSON.parse(raw));setInvoice(item);try{setPending(localStorage.getItem(attemptKey(item))??'');}catch{}}catch{setInvalid(true);setError('Invalid invoice link. Ask the issuer for the original link.');}}
+    restore();window.addEventListener('hashchange',restore);return()=>window.removeEventListener('hashchange',restore);},[Boolean(back)]);
+  useEffect(() => { onBusy?.(busy); return () => onBusy?.(false); }, [onBusy, busy]);
+  function contractLocation(item: ContractTerms) {
+    const url = invoiceUrl(location.href, item);
+    return back ? location.pathname + location.search + new URL(url).hash : url;
+  }
   useEffect(()=>{if(!invoice)return;let active=true,checking=false;async function check(item:ContractTerms){if(checking)return;checking=true;try{const result=await readContract(item,pending||undefined);const valid=await matchesTerms(item,result);if(active){if(valid){try{remember(item);}catch{}}setState(result);setMatch(valid);setNetworkError('');if(pending && (result.submission==='confirmed'||result.submission==='failed')){try{localStorage.removeItem(attemptKey(item));}catch{}setPending('');setNotice(result.submission==='failed'?'The transaction failed. No invoice change was recorded.':`Confirmed on Diana: ${pending}`);}}}catch(err){if(active){setState(undefined);setMatch(false);setNetworkError(reason(err));}}finally{checking=false;}}
     void check(invoice);const timer=setInterval(()=>{if(document.visibilityState==='visible')void check(invoice);},pending?5000:15000);return()=>{active=false;clearInterval(timer);};},[invoice,tick,pending]);
   useEffect(() => {
@@ -33,7 +38,7 @@ export function ContractCheckout(){
       if (!active || current.status === 'missing' || !await matchesTerms(saved, current) || !active) return;
       remember(saved);
       if (loadDraft()?.id === saved.id) localStorage.removeItem(draftKey);
-      history.replaceState(history.state, '', invoiceUrl(location.href, saved));
+      history.replaceState(history.state, '', contractLocation(saved));
       setDraft(undefined); setInvoice(saved);
     }).catch(() => {});
     return () => { active = false; };
@@ -68,12 +73,12 @@ export function ContractCheckout(){
       if (!next) throw Error('Open an invoice first.');
       const known=localStorage.getItem(attemptKey(next));
       if(known){
-        history.replaceState(history.state,'',invoiceUrl(location.href,next));setEditing(false);setMatch(false);setState(undefined);setInvoice(next);setPending(known);
+        history.replaceState(history.state,'',contractLocation(next));setEditing(false);setMatch(false);setState(undefined);setInvoice(next);setPending(known);
         setNotice('A transaction was already submitted. Checking its status without sending another.');return;
       }
       requestedIssue=kind==='issue';
       const hash = await sendContract(wallet,kind,next,invoice);
-      history.replaceState(history.state, '', invoiceUrl(location.href,next));
+      history.replaceState(history.state, '', contractLocation(next));
       setEditing(false); setState(undefined); setMatch(false); setInvoice(next); setPending(hash);
       try {
         localStorage.setItem(attemptKey(next),hash); remember(next); setList(archive());
@@ -115,7 +120,7 @@ export function ContractCheckout(){
       if(current.status==='missing'){setNotice('Diana has no confirmed invoice for this draft yet. If QoreX shows a submitted transaction, wait and check again.');return;}
       if(!await matchesTerms(saved,current))throw Error('This ID exists on Diana but the saved terms differ. Check the original invoice link before signing.');
       if(JSON.stringify(loadDraft())!==JSON.stringify(draft))throw Error('The draft changed. Open it again to check the latest details.');
-      remember(saved);history.replaceState(history.state,'',invoiceUrl(location.href,saved));
+      remember(saved);history.replaceState(history.state,'',contractLocation(saved));
       setInvoice(saved);setState(current);setMatch(true);setDraft(undefined);localStorage.removeItem(draftKey);
       if(knownHash)setPending(knownHash);
       setNotice('Found this invoice on Diana. No new transaction was sent.');
@@ -127,14 +132,15 @@ export function ContractCheckout(){
     if (!invoice || invoice.revision !== 1 || state?.status !== 'missing' || pending || !list.some(item => item.id === invoice.id && item.issuer === invoice.issuer)) return;
     const saved = {id: invoice.id, issuer: invoice.issuer, title: invoice.title, amount: formatQor(invoice.amount).replaceAll(',', '')};
     try { localStorage.setItem(draftKey, JSON.stringify(saved)); } catch {setError('Your browser could not save this draft.'); return;}
-    history.replaceState(history.state, '', location.pathname); setDraft(saved); setInvoice(undefined); setState(undefined); setNotice('Draft reopened. No wallet request was sent.');
+    history.replaceState(history.state, '', location.pathname + location.search); setDraft(saved); setInvoice(undefined); setState(undefined); setNotice('Draft reopened. No wallet request was sent.');
   }
   const share=async()=>{if(!invoice)return;try{await navigator.clipboard.writeText(invoiceUrl(location.href,invoice));setNotice('Link copied.');}catch{setNotice('Copy the link from the address bar.');}};
   const paid=match&&state?.status==='paid';
   const status=networkError?'Status unavailable':!state?'Checking Diana…':state.status==='missing'?'Not issued on Diana':!match?'Revision changed':paid?'Paid':state.status==='cancelled'?'Cancelled':'Awaiting payment';
   const title=invalid?'Invalid invoice link':editing?'Edit invoice':invoice?(paid?'Payment receipt':'Invoice'):draft?'Edit draft':'New invoice';
-  return <main className='contract-checkout'>
-    <Link className='bill-back' href='/app'><ArrowLeft size={15} aria-hidden='true'/>Back to invoices</Link>
+  const Container = back ? 'section' : 'main';
+  return <Container className='contract-checkout'>
+    {back ? <button className='back-link' onClick={back} disabled={busy}><ArrowLeft size={15} aria-hidden='true' />{backLabel}</button> : <Link className='bill-back' href='/app'><ArrowLeft size={15} aria-hidden='true'/>Back to invoices</Link>}
     <header className='bill-heading'><h1>{title}</h1><span className='bill-network'>Diana · EVM contract</span></header>
     {error&&<p className='bill-message bill-error' role='alert'>{error}</p>}
     {ready && !invalid && !invoice && <p className='bill-foot'>This editor uses a separate QoreX contract account. To use your qor1 address, <Link href='/app?panel=new'>start a native invoice</Link>. Saved contract drafts stay here.</p>}
@@ -164,5 +170,5 @@ export function ContractCheckout(){
       {pending&&<details className='bill-submission'><summary>Last submitted transaction</summary><code>{pending}</code></details>}
     </section>}
     <footer className='bill-foot'>{paid?'This receipt confirms EVM settlement, not a separate Native hybrid signature on this payment.':'Issued and settled by the Bervis invoice contract.'} <Link href='/contract'>Verify the contract <ArrowUpRight size={13} aria-hidden='true'/></Link></footer>
-  </main>;
+  </Container>;
 }

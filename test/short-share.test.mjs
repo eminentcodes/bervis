@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { bech32 } from '@scure/base';
 import { findShare, saveVerifiedShare } from '../src/share-store.ts';
 import { verifyShare } from '../src/share-verify.ts';
-import { shortPath } from '../src/short-share.ts';
+import { readSharedPayment, shortPath } from '../src/short-share.ts';
 import { invoiceDigest, issuerTransfer, parseBundle, paymentTransfer } from '../src/protocol.ts';
 import { chainReceipt } from './fixtures/chain-receipt.mjs';
 
@@ -55,4 +55,21 @@ test('invoice import accepts only a clean local short link', () => {
   const path='/i/'+ 'x'.repeat(22), origin='https://bervis.example';
   assert.equal(shortPath(origin+path,origin),path);
   for(const value of ['https://example.org'+path,path+'?redirect=foo',path+'#other','/i/no']) assert.equal(shortPath(value,origin),undefined);
+});
+
+test('checkout reads an existing payment and refuses an unavailable or different shared invoice', async context => {
+  const token = 'x'.repeat(22);
+  let state = { issuance: issued.issuance, payment: null };
+  let status = 200;
+  context.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, `/api/share?token=${token}`);
+    return Response.json(state, { status });
+  });
+  assert.equal(await readSharedPayment(issued, `/i/${token}`), undefined);
+  state.payment = paid.payment.toLowerCase();
+  assert.equal(await readSharedPayment(issued, `/i/${token}`), paid.payment);
+  state.issuance = 'AA'.repeat(32);
+  await assert.rejects(readSharedPayment(issued, `/i/${token}`), /does not match/);
+  status = 503;
+  await assert.rejects(readSharedPayment(issued, `/i/${token}`), /Could not check/);
 });

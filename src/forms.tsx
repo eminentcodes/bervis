@@ -62,7 +62,7 @@ export function InvoiceForm({ existing, revision, wallet, getPayout, save, resum
   </form><aside className='invoice-preview' aria-label='Invoice preview'><small>Invoice preview</small><h2>{preview.title.trim() || 'Untitled invoice'}</h2><div><small>Amount due</small><strong>{preview.amount.trim() || '—'} <em>QOR</em></strong></div><footer><small>Pay to</small><span>{(getPayout ? wallet : preview.payee.trim()) || 'Your payout wallet'}</span></footer></aside></div>;
 }
 
-export function AttachForm({ payment, save, kind = 'payment' }: { kind?: 'payment' | 'issuer'; payment?: string; save: (payment: string) => Promise<void> }) {
+export function AttachForm({ payment, save, kind = 'payment', focus = true }: { kind?: 'payment' | 'issuer'; payment?: string; save: (payment: string) => Promise<void>; focus?: boolean }) {
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -80,7 +80,7 @@ export function AttachForm({ payment, save, kind = 'payment' }: { kind?: 'paymen
   }
   return <form className='form' onSubmit={submit}>
     <p className='muted'>Recover a known transaction without sending again. Only proofs that Diana verifies for this invoice revision will be saved.</p>
-    <label>{kind === 'issuer' ? 'Issuer transaction' : 'Payment transaction'}<input name='payment' defaultValue={payment} spellCheck={false} autoFocus /></label>
+    <label>{kind === 'issuer' ? 'Issuer transaction' : 'Payment transaction'}<input name='payment' defaultValue={payment} spellCheck={false} autoFocus={focus} /></label>
     {error && <p className='form-error' role='alert'>{error}</p>}
     <button className='button primary' disabled={checking}>{checking ? 'Checking Diana…' : 'Check Diana'} <FileCheck2 size={17} /></button>
   </form>;

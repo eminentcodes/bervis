@@ -106,6 +106,12 @@ export async function checkContractBrowser({baseUrl,command,run,click,wait,navig
   await capture('contract-payment-receipt-test-fixture');
   await navigate(new URL('/app',baseUrl).href);await wait(`[...document.querySelectorAll('.ledger-row')].some(row=>row.textContent.includes('Logo delivery')&&row.textContent.includes('Paid'))`);
   await navigate(new URL('/app?view=payments',baseUrl).href);await wait(`[...document.querySelectorAll('.payment-entry')].some(row=>row.textContent.includes('Logo delivery')&&row.textContent.includes('4321'))`);
+  await click('Check a link');
+  await wait(`!!document.querySelector('.lookup-address input')`);
+  await run(`(() => {const data=new DataTransfer();data.setData('text/plain',${JSON.stringify(original)});document.querySelector('.lookup-address input').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));})()`);
+  await wait(`document.querySelector('.workbench .contract-checkout h1')?.textContent==='Payment receipt' && !document.querySelector('.site-header')`);
+  await click('Back to payments');
+  await wait(`!document.querySelector('.contract-checkout') && !!document.querySelector('.payments-book')`);
   await navigate(invoiceUrl(baseUrl,{...bill,title:'Altered delivery'}));
   await wait(`document.body.innerText.includes('does not match')`);
   assert.equal(await run(`[...document.querySelectorAll('button')].some(item=>item.textContent.startsWith('Pay '))`),false);

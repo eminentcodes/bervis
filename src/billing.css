@@ -89,3 +89,39 @@
   .workbench:not([data-billing-view='overview']) .composer-form .form-pair { grid-template-columns:minmax(0,1fr); }
   .workbench:not([data-billing-view='overview']) .form :is(input,textarea) { font-size:1rem; }
 }
+.proof-status[data-verified='true'] { display:inline-flex; align-items:center; gap:6px; color:#28543b; font-weight:650; }
+
+.link-lookup { max-width:730px; overflow:hidden; border:1px solid var(--rule); border-radius:10px; background:#fffdf8; }
+.lookup-desk { display:grid; justify-items:center; align-content:center; gap:16px; min-height:245px; padding:28px 20px; border-bottom:1px solid var(--rule); text-align:center; background:radial-gradient(ellipse at 50% 14%,#f6e8dc,transparent 66%),var(--paper); }
+.lookup-illustration { position:relative; display:grid; place-items:center; width:94px; height:82px; color:#8b482c; }
+.lookup-illustration::before,.lookup-illustration::after { position:absolute; content:''; width:32px; height:30px; opacity:.55; border:1px solid #b38b70; }
+.lookup-illustration::before { top:2px; left:2px; border-width:1px 0 0 1px; }
+.lookup-illustration::after { bottom:2px; right:2px; border-width:0 1px 1px 0; }
+.lookup-document { display:grid; place-items:center; width:58px; height:68px; border:1px solid #b88e73; border-radius:5px; background:#fffdf8; box-shadow:4px 5px 0 #e8d7c9; }
+.lookup-illustration span { position:absolute; inset:8px 0 auto; height:2px; background:#a95732; opacity:0; }
+.link-lookup[data-state='checking'] .lookup-illustration span { opacity:.7; }
+.lookup-copy h2 { margin:0 0 6px; font-size:clamp(20px,3vw,27px); letter-spacing:-.035em; }
+.lookup-copy p { max-width:410px; margin:0; color:#5f584d; font-size:14px; line-height:1.5; }
+.lookup-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; padding:clamp(14px,2.6vw,24px); }
+.lookup-address { display:flex; align-items:center; gap:10px; min-height:48px; padding:0 6px 0 13px; border:1px solid #cec2b5; border-radius:6px; color:#795840; background:#fff; }
+.lookup-address:focus-within { outline:2px solid #985332; outline-offset:2px; }
+.lookup-address > svg { flex:none; }
+.lookup-address input { flex:1; width:100%; min-width:0; border:0; padding:8px 0; outline:0; color:var(--billing-ink); background:transparent; font:inherit; font-size:14px; }
+.lookup-paste { display:grid; place-items:center; flex:none; width:36px; height:36px; padding:0; color:inherit; border:0; border-radius:4px; background:transparent; }
+.lookup-paste:hover:not(:disabled) { background:#f5ebe1; }
+.lookup-paste-hint { margin:0; padding:0 24px 16px; color:#5f584d; font-size:13px; }
+@media (max-width:490px) { .lookup-controls { grid-template-columns:minmax(0,1fr); } .lookup-controls > .button { justify-content:center; } }
+@media (prefers-reduced-motion:no-preference) { .link-lookup[data-state='checking'] .lookup-illustration span { animation:lookup-scan 1.2s ease-in-out infinite alternate; } }
+@keyframes lookup-scan { to { transform:translateY(64px); } }
+
+.link-lookup[data-compact] { max-width:none; margin-bottom:18px; border-left:3px solid #ad6545; }
+.link-lookup[data-compact] .lookup-desk { grid-template-columns:auto minmax(0,1fr); justify-items:start; align-items:center; gap:14px; min-height:0; padding:16px clamp(14px,2.6vw,24px); text-align:left; background:var(--paper); }
+.link-lookup[data-compact] .lookup-illustration { width:46px; height:48px; }
+.link-lookup[data-compact] .lookup-document { width:36px; height:42px; box-shadow:3px 3px 0 #e8d7c9; }
+.link-lookup[data-compact] .lookup-document svg { width:20px; height:20px; }
+.link-lookup[data-compact] .lookup-illustration::before,.link-lookup[data-compact] .lookup-illustration::after { display:none; }
+.link-lookup[data-compact] .lookup-copy h2 { margin-bottom:3px; font-size:20px; }
+.link-lookup[data-compact] .lookup-copy p { max-width:none; }
+@media (prefers-reduced-motion:no-preference) { .link-lookup[data-compact] .lookup-illustration span { animation-name:lookup-scan-compact; } }
+@keyframes lookup-scan-compact { to { transform:translateY(31px); } }
+.workbench .contract-checkout { margin:0; padding:0 0 32px; }

@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { ReceiptLink } from './app-receipt';
+import { invoiceKey } from './invoiceState';
 import { ArrowRight, ArrowUpRight, Check, CircleDot, Copy, FileText, GitBranch, Landmark, Link2, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
-import { formatQor, invoiceRef, payerIssue, shareUrl, type RecordBundle } from './protocol.ts';
+import { formatQor, invoiceRef, type RecordBundle } from './protocol.ts';
 import { readbackLabel, type Inspection, type Receipt } from './receipts.ts';
 
 const EXPLORER = 'https://explore.qore.network/tx/';
@@ -30,18 +32,20 @@ function Evidence({ receipt, record }: { receipt: Receipt; record: RecordBundle 
 interface Props {
   record: RecordBundle;
   outcome: Inspection;
-  wallet: string;
+  receiptHref: string;
+  openReceipt: (id: string) => void;
+  checkoutHref: string;
+  openCheckout: () => void;
   fileMatch?: boolean;
   busy: boolean;
   checkFile: (file: File) => Promise<void>;
-  open: (dialog: 'revision' | 'share' | 'attach' | 'wallet' | 'pay' | 'recoverIssuer') => void;
+  open: (dialog: 'revision' | 'share' | 'attach' | 'recoverIssuer') => void;
   refresh: () => void;
 }
 
-export function InvoiceDetail({ record, outcome, wallet, fileMatch, busy, checkFile, open, refresh }: Props) {
+export function InvoiceDetail({ record, outcome, receiptHref, openReceipt, checkoutHref, openCheckout, fileMatch, busy, checkFile, open, refresh }: Props) {
   const { invoice } = record;
   const payer = outcome.payment?.signer ?? invoice.treasury;
-  const issue = wallet ? payerIssue(invoice, wallet) : '';
   const signed = invoice.mode === 'signed';
   const canPay = !signed || Boolean(outcome.issuance);
   const paid = Boolean(outcome.payment);
@@ -67,12 +71,12 @@ export function InvoiceDetail({ record, outcome, wallet, fileMatch, busy, checkF
       <div className='step'>
         <div className={`step-symbol ${paid ? 'done' : ''}`}>{paid ? <Check size={19} /> : <Landmark size={19} />}</div>
         <div className='step-copy'><h3>{paid ? 'Payment received' : record.payment ? 'Payment submitted' : 'Pay the invoice'}</h3>
-          {!record.payment && canPay && <p>{issue || 'Pay from your own wallet. The full amount goes to the payout address above.'}</p>}
+          {!record.payment && canPay && <p>Review the amount and approve the transfer on the checkout page.</p>}
           {record.payment && <TransactionId key={record.payment} hash={record.payment} />}
           {outcome.payment && <Evidence receipt={outcome.payment} record={record} />}
-          {outcome.payment && outcome.issuance && <a className='button primary' href={shareUrl(record, new URL('/receipt', location.origin).href)}>View payment receipt <ArrowUpRight size={15} /></a>}
+          {outcome.payment && outcome.issuance && <ReceiptLink id={invoiceKey(record)} href={receiptHref} open={openReceipt} />}
         </div>
-        {!record.payment && canPay && <button className='button primary compact step-action' disabled={busy || Boolean(issue)} onClick={() => open(wallet ? 'pay' : 'wallet')}>{wallet ? 'Pay in QoreX' : 'Connect to pay'} <ArrowRight size={15} /></button>}
+        {!record.payment && canPay && !busy && <a className='button primary compact step-action' href={checkoutHref} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); openCheckout(); }}>Open checkout <ArrowRight size={15} /></a>}
       </div>
       {record.payment && !paid && <div className='trail-note' role={outcome.error ? 'alert' : 'status'}><span>{outcome.error ?? 'Checking this transaction against the invoice on Diana…'}</span>{outcome.error && <button className='button secondary compact' onClick={refresh}><RefreshCw size={14} /> Retry verification</button>}</div>}
       <footer className='trail-footer'><ShieldCheck size={16} />Diana verifies secp256k1 and ML-DSA-87 for each recorded action.</footer>

@@ -1,7 +1,19 @@
 import 'server-only';
 import { get } from 'node:https';
+import { createClient } from '@qorechain/sdk';
 
 const DIANA_LCD = 'https://api-testnet.qore.host';
+
+export const dianaClient = createClient({
+  network: 'testnet',
+  endpoints: { rest: DIANA_LCD },
+  http: { retries: 0 },
+  fetch: async (input, options) => {
+    const endpoint = new URL(input);
+    if (endpoint.origin !== DIANA_LCD || (options?.method && options.method !== 'GET')) throw new Error('Unexpected Diana read.');
+    return dianaGet(endpoint.pathname + endpoint.search);
+  },
+});
 
 export function dianaGet(path: string): Promise<Response> {
   if (!path.startsWith('/cosmos/')) throw new Error('Unexpected Diana API path.');

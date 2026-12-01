@@ -30,12 +30,23 @@
 .receipt-controls label { display:grid; gap:4px; margin-top:12px; font-size:13px; }
 .receipt-controls input { width:100%; min-width:0; box-sizing:border-box; }
 .receipt-controls small:not(:empty) { display:block; margin-top:8px; }
+.app-receipt-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 17px; }
+.app-receipt-bar .back-link { color:#6f4535; min-height:36px; }
+.app-receipt-bar .back-link:hover { text-decoration:underline; text-underline-offset:4px; }
+.app-receipt-bar span { color:#6c5c52; font-size:13px; }
+.app-receipt .receipt-view { padding:clamp(16px,4vw,40px) clamp(10px,3vw,30px); border:1px solid #e9ded3; border-radius:8px; }
+.app-receipt-state { padding:clamp(20px,4vw,34px); }
+.app-receipt-state h1 { margin:0 0 8px; }
+.app-receipt-state p { margin:0; }
 @media(max-width:480px) {
   .receipt-amount { text-align:left; }
   .receipt-transactions>div { grid-template-columns:minmax(0,1fr); }
 }
 @media print {
   .certificate-page :is(.site-header,.site-footer,.receipt-controls) { display:none; }
+  .workbench[data-receipt-view] { display:block; }
+  .workbench[data-receipt-view] :is(.workspace-rail,.workbar,.work-foot,.app-receipt-bar,.receipt-controls) { display:none; }
+  .workbench[data-receipt-view] .work-content,.app-receipt .receipt-view { padding:0; border:0; background:#fff; }
   .receipt-view { background:#fff; padding:0; }
   .certificate-sheet { max-width:none; padding:22px; box-shadow:none; }
   .receipt-transactions>div,.receipt-summary,.receipt-footnote { break-inside:avoid; }

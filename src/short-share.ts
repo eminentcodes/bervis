@@ -1,4 +1,4 @@
-import type { RecordBundle } from './protocol';
+import { normalizeHash, type RecordBundle } from './protocol.ts';
 
 export function shortPath(value: string, origin: string) {
   try {
@@ -25,12 +25,12 @@ export async function publishShort(record: RecordBundle) {
   return new URL(path, location.origin).href;
 }
 
-export async function checkSharedBeforePay(record: RecordBundle) {
-  const path = knownShort(record);
+export async function readSharedPayment(record: RecordBundle, path = knownShort(record), signal?: AbortSignal) {
   if (!path) return;
-  const response = await fetch(`/api/share?token=${path.slice(3)}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  const timeout = AbortSignal.timeout(8000);
+  const response = await fetch(`/api/share?token=${path.slice(3)}`, { cache: 'no-store', signal: signal ? AbortSignal.any([timeout, signal]) : timeout });
   if (!response.ok) throw Error('Could not check the shared invoice. Reopen its short link before paying.');
   const state = await response.json();
   if (state.issuance !== record.issuance) throw Error('The short link does not match these invoice terms.');
-  if (state.payment) throw Error('This invoice already has a verified payment. Reopen the short link to view the receipt.');
+  return state.payment == null ? undefined : normalizeHash(state.payment);
 }

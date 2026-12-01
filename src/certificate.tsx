@@ -8,7 +8,7 @@ import { publishShort, shortPath } from './short-share';
 
 type Result = { record: RecordBundle; issuer: Receipt; payer: Receipt };
 
-export function PaymentCertificate({ shared }: { shared?: RecordBundle } = {}) {
+export function PaymentCertificate({ shared, embedded = false, verified }: { shared?: RecordBundle; embedded?: boolean; verified?: Inspection } = {}) {
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(true);
@@ -27,7 +27,7 @@ export function PaymentCertificate({ shared }: { shared?: RecordBundle } = {}) {
         if (!shared && !location.hash) throw new Error('Open the receipt link from a paid, issuer-signed invoice.');
         const record = shared ?? readShare(location.hash);
         if (record.invoice.mode !== 'signed' || !record.issuance || !record.payment) throw new Error('This receipt needs both the signed invoice and its payment. Older receipts are still available in Invoices.');
-        const proof = await inspect(record, signal);
+        const proof = verified && verified.issuance?.hash === record.issuance && verified.payment?.hash === record.payment ? verified : await inspect(record, signal);
         if (!proof.issuance || !proof.payment) {
           if (!signal.aborted) { setProblem(proof.problem); setError(proof.error || 'Both transactions must verify.'); }
           return;
@@ -38,7 +38,7 @@ export function PaymentCertificate({ shared }: { shared?: RecordBundle } = {}) {
     }
     void read(); window.addEventListener('hashchange', read);
     return () => { controller.abort(); window.removeEventListener('hashchange', read); };
-  }, [attempt, shared]);
+  }, [attempt, shared, verified]);
   const invoice = result?.record.invoice;
   async function copyReceipt() {
     if (!result || sharing) return;
@@ -51,7 +51,8 @@ export function PaymentCertificate({ shared }: { shared?: RecordBundle } = {}) {
     } catch (failure) { setCopied(failure instanceof Error ? failure.message : 'Could not create the short link.'); }
     finally { setSharing(false); }
   }
-  return <main className='receipt-view'>
+  const Container = embedded ? 'div' : 'main';
+  return <Container className='receipt-view'>
     <article className='certificate-sheet' aria-labelledby='receipt-title'>
       <header className='receipt-heading'>
         <div><div className='receipt-brand'><img src='/icon.svg?mark=counterfoil' width={26} height={26} alt='' /> Bervis</div><h1 id='receipt-title'>Payment receipt</h1><span className='receipt-label'>QoreChain Diana testnet</span></div>
@@ -71,5 +72,5 @@ export function PaymentCertificate({ shared }: { shared?: RecordBundle } = {}) {
       </>}
     </article>
     {result && <div className='receipt-controls'><div className='certificate-actions'><button className='button primary' disabled={sharing} onClick={() => void copyReceipt()}><Link2 size={16} />{sharing ? 'Getting link…' : 'Copy receipt link'}</button><button className='button secondary' onClick={() => window.print()}><Printer size={15} />Print or save PDF</button></div>{shareLink && <label>Short link<input readOnly value={shareLink} onFocus={event => event.currentTarget.select()} /></label>}<small role='status'>{copied}</small></div>}
-  </main>;
+  </Container>;
 }

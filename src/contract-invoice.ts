@@ -36,12 +36,17 @@ export function parseState(raw: unknown): ContractState {
 export async function matchesTerms(invoice: ContractTerms,state: ContractState) {return state.revision===invoice.revision && state.amount===inWei(invoice.amount).toString() && state.digest===await termsHash(invoice);}
 export function invoiceUrl(base:string,invoice:ContractTerms) {const url=new URL('/app/contract',base);url.hash=new URLSearchParams({bill:JSON.stringify(terms(invoice))}).toString();return url.href;}
 
-export function contractShare(input:string,base:string) {
+export function readContractShare(input:string) {
   const value=input.trim();
   if(value.length>8192) throw Error('This invoice link is too long.');
   let fragment:string;
   try {fragment=value.startsWith('#')?value:new URL(value).hash;} catch {return;}
   const bill=new URLSearchParams(fragment.slice(1)).get('bill');
   if(bill===null)return;
-  try {return invoiceUrl(base,terms(JSON.parse(bill)));} catch {throw Error('Invalid invoice link. Ask for the original link.');}
+  try {return terms(JSON.parse(bill));} catch {throw Error('Invalid invoice link. Ask for the original link.');}
+}
+
+export function contractShare(input:string,base:string) {
+  const invoice=readContractShare(input);
+  if (invoice) return invoiceUrl(base,invoice);
 }

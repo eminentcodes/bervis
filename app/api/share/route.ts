@@ -40,6 +40,6 @@ export async function GET(request: Request) {
   try {
     const record = await findShare(new URL(request.url).searchParams.get('token') ?? '');
     if (!record) return new Response(null, { status: 404 });
-    return Response.json({ issuance: record.issuance, payment: record.payment ?? null }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return Response.json({ issuance: record.issuance, payment: record.payment ?? null, record }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch { return new Response(null, { status: 503 }); }
 }

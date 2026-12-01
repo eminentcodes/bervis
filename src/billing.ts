@@ -12,12 +12,19 @@ export function billingRoute(url: URL) {
   return { view, filter, key: url.searchParams.get('invoice') ?? '' };
 }
 
-export function viewPath(view: BillingView, key = '', filter: BillingFilter = 'all') {
+export function viewPath(view: BillingView, key = '', filter: BillingFilter = 'all', receipt = '') {
   const params = new URLSearchParams();
   if (view !== 'invoices') params.set('view', view);
   if (view === 'invoices' && filter !== 'all') params.set('status', filter);
   if (key) params.set('invoice', key);
+  if (receipt) params.set('receipt', receipt);
   return `/app${params.size ? `?${params}` : ''}`;
+}
+
+export function checkoutPath(base: string, key: string, fragment = '') {
+  const url = new URL(base, 'https://bervis.invalid');
+  url.searchParams.set('checkout', key);
+  return url.pathname + url.search + fragment;
 }
 
 export function stage(record: RecordBundle): Exclude<BillingFilter, 'all'> {
