@@ -24,7 +24,7 @@ Bervis gives clients one link to check the invoice, pay it in QoreX, and open th
 | **[Watch the demo](https://youtu.be/TwZ51eNtSDQ)** | Create an invoice, pay it in QoreX, and verify the receipt. |
 | **[Hackathon entry](https://build.qorechain.io/p/bervis)** | Bervis's **Quantum Pass** submission for Build Before Q-Day. |
 | **[Judge's guide](JUDGE.md)** | What to open, what to try, and the evidence for each requirement. |
-| **[On-chain proofs](PROOFS.md)** | The signed Design invoice, its payment and the separate EVM deployment. |
+| **[On-chain proofs](PROOFS.md)** | Live invoice receipts, signed Diana transactions, and the separate EVM deployment. |
 | **[Run the app](#run-locally)** | Open Bervis locally against Diana testnet. |
 | **[Verified payment](#receipts-check-them-yourself)** | Trace a 1 test QOR transfer to the bill it paid. |
 
@@ -44,7 +44,7 @@ Bervis gives clients one link to check the invoice, pay it in QoreX, and open th
 | [How it works](#how-it-works) · [Architecture](#architecture) | [Testnet addresses](#testnet-addresses) |
 | [States of an invoice](#states-of-an-invoice) | [Tech stack](#tech-stack-what-is-used-where) |
 | [QoreChain technology](#qorechain-technology) | [API reference](#api-reference) · [Repository](#repository) |
-| [Try it](#try-it) · [What is simulated on testnet](#what-is-simulated-on-testnet) | [Run locally](#run-locally) |
+| [Try it](#try-it) | [Run locally](#run-locally) |
 | [What's next](#whats-next) | [Credits](#credits) · [Team](#team) · [License](#license) |
 
 ---
@@ -219,6 +219,10 @@ Open either record and look for `pqc_hybrid_verify` with `status: verified`. To 
 
 ![Bervis receipt for Design, revision 1: 1 test QOR, a Verified stamp, and both Diana transaction hashes](docs/readme/design-receipt.png)
 
+### Live checkout tests
+
+Open the [ADDA receipt](https://bervis.vercel.app/i/4miGkncB62LHn4hJDWStfw) or the [Facebook ads receipt](https://bervis.vercel.app/i/_OoqCofoK_9ptsMAPZebGA) on the deployed app. Both links started as unpaid invoices and now show verified Diana payments. The [test evidence](PROOFS.md#live-checkout-tests) lists the issuer and payment transactions for each.
+
 ### Checks that should fail
 
 | Check | Expected result | Evidence |
@@ -274,12 +278,6 @@ Use two funded QoreX Native accounts, one to issue and one to pay. Get test QOR 
 4. Once it verifies, reopen the original link to see the receipt. The **Payments** screen keeps the explorer and receipt links in the browser that checked the transfer.
 
 The [judge's guide](JUDGE.md) has a shorter wallet-free walkthrough. Don't pay the Design invoice again.
-
----
-
-## What is simulated on testnet
-
-The Design invoice, payment and contract deployment are real Diana records, not fixtures. They use test tokens, not mainnet money. The automated browser suite uses a simulated wallet and transaction responses so it can check the UI without sending funds. The revision mismatch is a local check on a real response, not another on-chain payment.
 
 ---
 
