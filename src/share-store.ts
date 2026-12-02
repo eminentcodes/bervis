@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { neon, NeonDbError } from '@neondatabase/serverless';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -10,7 +10,26 @@ let connection: DatabaseSync | undefined;
 
 type Query = (sql: string, values: (string | null)[]) => Promise<Record<string, unknown>[]>;
 
-export function postgresShareStore(query: Query) {
+class ShareStoreConfigurationError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string, message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
+function postgresCode(error: unknown) {
+  return error instanceof NeonDbError && /^[0-9A-Z]{5}$/.test(error.code ?? '') ? error.code : undefined;
+}
+
+export function reportShareStoreError(operation: 'read' | 'save', error: unknown) {
+  const code = postgresCode(error);
+  const reason = error instanceof ShareStoreConfigurationError ? error.reason : code ? `postgres_${code}` : 'storage_request_failed';
+  console.error(`Bervis short-link ${operation} failed: ${reason}`);
+}
+
+export function postgresShareStore(query: Query, initialize?: () => Promise<unknown>) {
   return {
     async find(token: string) {
       const [row] = await query('SELECT issuance, invoice, payment FROM bervis_shares WHERE token = $1', [token]);
@@ -18,7 +37,7 @@ export function postgresShareStore(query: Query) {
       return parseBundle({ invoice: row.invoice, issuance: row.issuance, payment: row.payment ?? undefined });
     },
     async save(record: RecordBundle & { issuance: string }) {
-      const [row] = await query(`
+      const write = () => query(`
         INSERT INTO bervis_shares (token, issuance, invoice, payment)
         VALUES ($1, $2, $3::jsonb, $4)
         ON CONFLICT (issuance) DO UPDATE
@@ -27,6 +46,11 @@ export function postgresShareStore(query: Query) {
           AND (bervis_shares.payment IS NULL OR EXCLUDED.payment IS NULL OR bervis_shares.payment = EXCLUDED.payment)
         RETURNING token
       `, [randomBytes(16).toString('base64url'), record.issuance, JSON.stringify(record.invoice), record.payment ?? null]);
+      const [row] = await write().catch(async error => {
+        if (!initialize || postgresCode(error) !== '42P01') throw error;
+        await initialize();
+        return write();
+      });
       if (typeof row?.token !== 'string') throw Error('This link already has different verified terms or a different payment.');
       return row.token;
     },
@@ -34,12 +58,28 @@ export function postgresShareStore(query: Query) {
 }
 
 function managedStore() {
-  const url = process.env.DATABASE_URL?.trim();
+  const url = process.env.DATABASE_URL?.trim() || process.env.DATABASE_URL_UNPOOLED?.trim();
   if (url) {
-    const sql = neon(url);
-    return postgresShareStore((statement, values) => sql.query(statement, values, { fetchOptions: { signal: AbortSignal.timeout(6500) } }));
+    let sql;
+    try { sql = neon(url); }
+    catch { throw new ShareStoreConfigurationError('invalid_database_url', 'Short links require a valid Postgres connection URL.'); }
+    const requestOptions = () => ({ fetchOptions: { signal: AbortSignal.timeout(6500) } });
+    return postgresShareStore(
+      (statement, values) => sql.query(statement, values, requestOptions()),
+      () => sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(hashtext('bervis'), hashtext('bervis_shares'))`,
+        sql`
+          CREATE TABLE IF NOT EXISTS bervis_shares (
+            token TEXT PRIMARY KEY,
+            issuance TEXT NOT NULL UNIQUE,
+            invoice JSONB NOT NULL,
+            payment TEXT
+          )
+        `,
+      ], requestOptions()),
+    );
   }
-  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) throw Error('Short links require a persistent DATABASE_URL on serverless hosts.');
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) throw new ShareStoreConfigurationError('missing_database_url', 'Short links require a persistent DATABASE_URL on serverless hosts.');
 }
 
 function shareDatabase() {
