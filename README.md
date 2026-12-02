@@ -20,6 +20,8 @@ Bervis gives clients one link to check the invoice, pay it in QoreX, and open th
 
 | Open | What you'll find |
 | --- | --- |
+| **[Open Bervis](https://bervis.vercel.app/)** | Use the live app on QoreChain's Diana testnet. |
+| **[Watch the demo](https://youtu.be/TwZ51eNtSDQ)** | Create an invoice, pay it in QoreX, and verify the receipt. |
 | **[Hackathon entry](https://build.qorechain.io/p/bervis)** | Bervis's **Quantum Pass** submission for Build Before Q-Day. |
 | **[Judge's guide](JUDGE.md)** | What to open, what to try, and the evidence for each requirement. |
 | **[On-chain proofs](PROOFS.md)** | The signed Design invoice, its payment and the separate EVM deployment. |
@@ -347,7 +349,6 @@ With the app running, use `npm run check:browser` in another terminal. Set `SMOK
 ## Credits
 
 QoreChain provides Diana, QoreX, the TypeScript SDK and the starter CLI. Bervis uses Next.js, React, Lucide, Manrope and IBM Plex Mono, plus Solidity and EthereumJS for the EVM path. See [package.json](package.json) for versions.
-
 
 ---
 
